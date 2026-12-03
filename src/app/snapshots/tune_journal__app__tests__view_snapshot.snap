@@ -81,7 +81,7 @@ ListView {
         LastEdited,
         Descending,
     ),
-    footer: "4 projects · 13:40 total",
+    footer: "Time Spent 13 h 40 min across 4 projects",
     problems: [],
     detail: Some(
         DetailView {
@@ -89,6 +89,7 @@ ListView {
             category: "In progress",
             time_spent: "12:40",
             last_edited: "03.12.25 14:02",
+            folder: "orc clouds Project",
             path: "/vault/__in_progress/orc clouds Project",
             issue: None,
             sets: [

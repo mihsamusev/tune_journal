@@ -73,6 +73,14 @@ impl Sum for Seconds {
 }
 
 /// `hh:mm`, as `ableton-timer` printed it; hours grow past two digits.
+impl Seconds {
+    /// Spelled out for sentences: "19 h 50 min". Hours are always shown, even when zero.
+    pub fn hours_and_minutes(self) -> String {
+        let minutes = self.0 / 60;
+        format!("{} h {} min", minutes / 60, minutes % 60)
+    }
+}
+
 impl fmt::Display for Seconds {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let minutes = self.0 / 60;
@@ -116,5 +124,18 @@ mod tests {
     fn seconds_sum_saturates_instead_of_overflowing() {
         let total: Seconds = [Seconds::new(u64::MAX), Seconds::new(1)].into_iter().sum();
         assert_eq!(total, Seconds::new(u64::MAX));
+    }
+
+    #[test]
+    fn hours_and_minutes_spell_out_whole_minutes() {
+        let cases = [
+            (0, "0 h 0 min"),
+            (59, "0 h 0 min"),
+            (2_700, "0 h 45 min"),
+            (71_400, "19 h 50 min"),
+        ];
+        for (seconds, text) in cases {
+            assert_eq!(Seconds::new(seconds).hours_and_minutes(), text, "{seconds}");
+        }
     }
 }

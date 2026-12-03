@@ -130,7 +130,7 @@ fn each_column_header_sorts_by_its_own_column() {
     let cases = [
         ("Name", (SortColumn::Name, Ascending)),
         ("Category", (SortColumn::Category, Ascending)),
-        ("Time", (SortColumn::TimeSpent, Descending)),
+        ("Time Spent", (SortColumn::TimeSpent, Descending)),
         ("Last edited ↓", (SortColumn::LastEdited, Ascending)),
         ("Bounce", (SortColumn::LatestBounce, Descending)),
     ];
@@ -263,23 +263,6 @@ fn a_note_changed_elsewhere_offers_overwrite_and_reload() {
     assert_eq!(harness.query_all_by_label("Reload").count(), 0);
 }
 
-#[test]
-fn open_folder_button_opens_the_selected_project() {
-    let launcher = FakeLauncher::default();
-    let mut app = start(Adapters {
-        launcher: Box::new(launcher.clone()),
-        ..adapters(sample_scanner(), FakeStore::default())
-    });
-    app.select(SUMMONER.into());
-    let mut harness = harness(Harness::builder(), app);
-    harness.get_by_label("Open Folder").click();
-    harness.run();
-    assert_eq!(
-        *launcher.opened.borrow(),
-        [std::path::PathBuf::from(SUMMONER)]
-    );
-}
-
 /// The sample window with `project` selected and a recording launcher.
 fn window_launching(project: &str) -> (Harness<'static, App>, FakeLauncher) {
     let launcher = FakeLauncher::default();
@@ -294,12 +277,13 @@ fn window_launching(project: &str) -> (Harness<'static, App>, FakeLauncher) {
 #[test]
 fn each_open_button_opens_its_own_file() {
     const ORC: &str = "/vault/__in_progress/orc clouds Project";
-    // On screen: sets newest first, then bounces latest first.
+    // On screen: the project folder, then sets newest first, then bounces latest first.
     let cases = [
-        (0, "orc clouds.als"),
-        (1, "orc clouds before drop rework.als"),
-        (2, "mixanite - orc clouds v5.mp3"),
-        (4, "mixanite - orc clouds (wip v3).mp3"),
+        (0, ""),
+        (1, "orc clouds.als"),
+        (2, "orc clouds before drop rework.als"),
+        (3, "mixanite - orc clouds v5.mp3"),
+        (5, "mixanite - orc clouds (wip v3).mp3"),
     ];
     for (button, file) in cases {
         let (mut harness, launcher) = window_launching(ORC);
@@ -309,29 +293,73 @@ fn each_open_button_opens_its_own_file() {
             .unwrap()
             .click();
         harness.run();
+        // An empty file name opens the folder itself.
+        let expected = Path::new(ORC).join(file);
         assert_eq!(
-            *launcher.opened.borrow(),
-            [Path::new(ORC).join(file)],
-            "{file}"
+            launcher.opened.borrow().as_slice(),
+            [expected.components().collect::<std::path::PathBuf>()],
+            "{file:?}"
         );
     }
 }
 
 #[test]
-fn a_project_with_one_set_opens_it_from_the_header() {
-    let (mut harness, launcher) = window_launching(SUMMONER);
-    harness.get_by_label("Open in Ableton").click();
-    harness.run();
-    assert_eq!(
-        *launcher.opened.borrow(),
-        [Path::new(SUMMONER).join("summoner.als")]
-    );
+fn hovering_says_what_each_open_button_does_and_shows_the_full_path() {
+    const ORC: &str = "/vault/__in_progress/orc clouds Project";
+    let cases = [
+        ("Open", 0, "Open in Finder"),
+        ("Open", 1, "Open in Ableton"),
+        ("Open", 3, "Open in Default Media App"),
+        ("orc clouds Project", 0, ORC),
+    ];
+    for (label, nth, hint) in cases {
+        let (mut harness, _launcher) = window_launching(ORC);
+        let target = harness
+            .query_all_by_label(label)
+            .nth(nth)
+            .unwrap()
+            .rect()
+            .center();
+        harness.hover_at(target);
+        // Tooltips appear after a short delay.
+        for _ in 0..60 {
+            harness.step();
+        }
+        assert_eq!(
+            harness.query_all_by_label(hint).count(),
+            1,
+            "{label} #{nth}"
+        );
+    }
+}
+
+/// Where the header `label` starts, horizontally.
+fn header_left(harness: &Harness<'_, App>, label: &str) -> f32 {
+    harness.get_by_label(label).rect().left()
 }
 
 #[test]
-fn a_project_with_several_sets_has_no_header_button() {
-    let (harness, _launcher) = window_launching("/vault/__in_progress/orc clouds Project");
-    assert_eq!(harness.query_all_by_label("Open in Ableton").count(), 0);
+fn dragging_a_column_border_resizes_the_column() {
+    let mut harness = window();
+    let before = header_left(&harness, "Category");
+    // The border between Name and Category sits just left of the Category header.
+    let border = eframe::egui::pos2(
+        before - 4.0,
+        harness.get_by_label("Category").rect().center().y,
+    );
+    harness.hover_at(border);
+    harness.run();
+    harness.drag_at(border);
+    harness.run();
+    harness.hover_at(border + eframe::egui::vec2(-80.0, 0.0));
+    harness.run();
+    harness.drop_at(border + eframe::egui::vec2(-80.0, 0.0));
+    harness.run();
+    let moved = before - header_left(&harness, "Category");
+    assert!(
+        (70.0..=90.0).contains(&moved),
+        "Category header moved {moved} px"
+    );
 }
 
 #[test]
@@ -412,7 +440,7 @@ mod images {
     #[test]
     fn list_sorted_by_time_with_a_project_selected() {
         let mut harness = harness(rendering(), app_over(sample_scanner()));
-        harness.get_by_label("Time").click();
+        harness.get_by_label("Time Spent").click();
         harness.run();
         harness.get_by_label("orc clouds").click();
         harness.run();

@@ -130,15 +130,16 @@ One window (egui/eframe). Left: the project list. Right: details of the selected
 
 - **List.** Click a column header to sort by it; the default is last edited, newest first (as in
   `ableton-timer`). Category tabs filter the list, and the text box filters by name. The display name
-  is the folder name without its trailing ` Project`. The footer shows the count and total time of the
-  visible rows. Rows with no bounce show `—`.
+  is the folder name without its trailing ` Project`. The footer reads "Time Spent 19 h 50 min across
+  54 projects" for the visible rows. Rows with no bounce show `—`. Column borders can be dragged.
+  Time is always labelled "Time Spent", never just "Time", so it is not read as a track's length.
 - **Timer.** At most one timer is active, app-wide. Its project, elapsed total and controls stay in the
   header, so it remains visible while you browse. Start on another project while one runs: the running
   one is stopped first (its time is saved) and a toast says so.
-- **Open Folder.** A button at the end of the folder path line: opens the project folder in Finder to
-  look through its contents.
-- **Sets.** Newest first. If there is exactly one set, the detail header also gets an `Open in Ableton`
-  button.
+- **Open buttons.** Every Open button reads just "Open"; its hover text says what happens ("Open in
+  Finder", "Open in Ableton", "Open in Default Media App").
+- **Project Path.** The folder name, with the full path on hover, and Open to look through it in Finder.
+- **Ableton Sets.** Newest first, each with Open.
 - **Bounces.** All matching files, highest version first. Each has an **Open** button that hands it to
   the default audio app; the in-app play button joins it with the player (5.2). Sets have the same
   **Open** button (Ableton). Sets and bounces are only top-level files of the project folder.

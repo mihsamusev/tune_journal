@@ -83,7 +83,7 @@ fn table(ui: &mut egui::Ui, app: &mut App, view: &ListView) {
     let columns = [
         ("Name", SortColumn::Name),
         ("Category", SortColumn::Category),
-        ("Time", SortColumn::TimeSpent),
+        ("Time Spent", SortColumn::TimeSpent),
         ("Last edited", SortColumn::LastEdited),
         ("Bounce", SortColumn::LatestBounce),
     ];
@@ -93,11 +93,13 @@ fn table(ui: &mut egui::Ui, app: &mut App, view: &ListView) {
         .striped(true)
         .sense(Sense::click())
         .cell_layout(Layout::left_to_right(Align::Center))
-        .column(Column::remainder().at_least(160.0).clip(true))
-        .column(Column::exact(100.0))
-        .column(Column::exact(70.0))
-        .column(Column::exact(120.0))
-        .column(Column::exact(70.0))
+        // Every border can be dragged; the last column takes what is left of the width.
+        .resizable(true)
+        .column(Column::initial(300.0).at_least(120.0).clip(true))
+        .column(Column::initial(100.0).at_least(60.0).clip(true))
+        .column(Column::initial(90.0).at_least(60.0).clip(true))
+        .column(Column::initial(120.0).at_least(60.0).clip(true))
+        .column(Column::remainder().at_least(60.0).clip(true))
         .header(ROW_HEIGHT, |mut header| {
             for (title, column) in columns {
                 header.col(|ui| {
@@ -162,44 +164,32 @@ fn detail(ui: &mut egui::Ui, app: &mut App, detail: Option<&DetailView>) {
         ui.label(RichText::new("Select a project").color(palette::TEXT_DIM));
         return;
     };
-    ui.horizontal(|ui| {
-        ui.heading(&detail.name);
-        // With one set there is nothing to choose: open it from the header.
-        if let [only] = detail.sets.as_slice() {
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                if ui.button("Open in Ableton").clicked() {
-                    app.open_project_file(&only.file_name);
-                }
-            });
-        }
-    });
+    ui.heading(&detail.name);
     ui.label(RichText::new(detail.category).color(palette::ACCENT));
     ui.add_space(8.0);
     egui::Grid::new("detail_fields")
         .num_columns(2)
         .spacing([12.0, 4.0])
         .show(ui, |ui| {
-            ui.label(RichText::new("Time").color(palette::TEXT_DIM));
+            ui.label(RichText::new("Time Spent").color(palette::TEXT_DIM));
             ui.label(&detail.time_spent);
             ui.end_row();
             ui.label(RichText::new("Last edited").color(palette::TEXT_DIM));
             ui.label(&detail.last_edited);
             ui.end_row();
         });
-    ui.add_space(8.0);
-    ui.horizontal(|ui| {
-        // Button first from the right, so a long path wraps in the space left of it.
-        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            if ui.button("Open Folder").clicked() {
-                app.open_selected_folder();
-            }
-            ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
-                ui.add(
-                    Label::new(RichText::new(&detail.path).color(palette::TEXT_DIM).small()).wrap(),
-                );
-            });
-        });
-    });
+    ui.add_space(12.0);
+    ui.label(RichText::new("Project Path").color(palette::TEXT_DIM));
+    let open = file_row(
+        ui,
+        &detail.folder,
+        Some(&detail.path),
+        None,
+        "Open in Finder",
+    );
+    if open {
+        app.open_selected_folder();
+    }
     if let Some(issue) = &detail.issue {
         ui.add_space(8.0);
         ui.add(Label::new(RichText::new(issue).color(palette::ERROR)).wrap());
@@ -209,23 +199,24 @@ fn detail(ui: &mut egui::Ui, app: &mut App, detail: Option<&DetailView>) {
         .sets
         .iter()
         .map(|set| (set.file_name.as_str(), set.modified.as_str()));
-    files(ui, app, "Sets", sets);
+    files(ui, app, "Ableton Sets", "Open in Ableton", sets);
     ui.add_space(8.0);
     let bounces = detail
         .bounces
         .iter()
         .map(|bounce| (bounce.file_name.as_str(), bounce.version.as_str()));
-    files(ui, app, "Bounces", bounces);
+    files(ui, app, "Bounces", "Open in Default Media App", bounces);
     ui.add_space(12.0);
     note(ui, app, &detail.note);
 }
 
 /// A titled list of the project's files, each with what describes it (date or version) and an Open
-/// button that hands it to its default app.
+/// button that hands it to its default app; `open_hint` says which, on hover.
 fn files<'a>(
     ui: &mut egui::Ui,
     app: &mut App,
     title: &str,
+    open_hint: &str,
     files: impl ExactSizeIterator<Item = (&'a str, &'a str)>,
 ) {
     ui.label(RichText::new(title).color(palette::TEXT_DIM));
@@ -234,18 +225,38 @@ fn files<'a>(
         return;
     }
     for (file_name, about) in files {
-        ui.horizontal(|ui| {
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                if ui.button("Open").clicked() {
-                    app.open_project_file(file_name);
-                }
-                ui.label(RichText::new(about).color(palette::TEXT_DIM));
-                ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
-                    ui.add(Label::new(file_name).truncate());
-                });
-            });
-        });
+        if file_row(ui, file_name, None, Some(about), open_hint) {
+            app.open_project_file(file_name);
+        }
     }
+}
+
+/// One line: `name` (truncated; on hover `name_hint`, or the full name), `about` dimmed, and an
+/// Open button on the right whose hover text is `open_hint`. Returns whether Open was clicked.
+fn file_row(
+    ui: &mut egui::Ui,
+    name: &str,
+    name_hint: Option<&str>,
+    about: Option<&str>,
+    open_hint: &str,
+) -> bool {
+    ui.horizontal(|ui| {
+        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            let clicked = ui.button("Open").on_hover_text(open_hint).clicked();
+            if let Some(about) = about {
+                ui.label(RichText::new(about).color(palette::TEXT_DIM));
+            }
+            ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+                let label = ui.add(Label::new(name).truncate());
+                if let Some(hint) = name_hint {
+                    label.on_hover_text(hint);
+                }
+            });
+            clicked
+        })
+        .inner
+    })
+    .inner
 }
 
 /// The note editor. Every change goes to the controller, which decides when to save.
