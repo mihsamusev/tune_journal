@@ -42,8 +42,9 @@ for f in $files; do
       print "'"$f"':$line: assert!(...$2()) (X10: assert the value, e.g. assert_eq!/assert_matches!)\n";
     }' "$f" | grep . && fail=1
 
-  # E4: `_ = fallible();` discards a Result (clippy only catches `let _ =`)
-  grep -nE '^\s*_\s*=\s*[^=]' "$f" | sed "s|^|$f:|; s|\$| (E4: handle or propagate the error)|" | grep . && fail=1
+  # E4: `_ = fallible();` discards a Result (clippy only catches `let _ =`). Not `_ =>`: that is a
+  # match arm.
+  grep -nE '^\s*_\s*=([^=>]|$)' "$f" | sed "s|^|$f:|; s|\$| (E4: handle or propagate the error)|" | grep . && fail=1
 
   # Y3: no commented-out code: a plain // comment that starts like a statement and ends like one
   grep -nE '^\s*//\s*(let |fn |use |pub |mod |impl |struct |enum |if |for |while |match |return |[A-Za-z_][A-Za-z0-9_.:]*\s*(\(|=[^=])).*[;{}]\s*$' "$f" \
