@@ -8,14 +8,14 @@
 use std::fs::{self, DirEntry};
 use std::io;
 use std::path::Path;
-use std::time::SystemTime;
 
 use jiff::Timestamp;
 
 use super::{MARKER_FILE, ProjectScanner, Scan, ScanProblem};
+use crate::domain::bounce::{Bounce, BouncePattern, bounce_version};
 use crate::domain::category::{Category, Layout};
 use crate::domain::ids::ProjectId;
-use crate::domain::project::ScannedProject;
+use crate::domain::project::{ScannedProject, SetFile};
 use crate::store::atomic::write_atomic_in_existing_folder;
 
 /// Scans the real filesystem.
@@ -37,7 +37,7 @@ impl ProjectScanner for FsScanner {
             for entry in entries {
                 match entry.map_err(|source| io_problem("cannot read stage folder", &stage, source))
                 {
-                    Ok(entry) => match inspect(&entry, category) {
+                    Ok(entry) => match inspect(&entry, category, layout.bounce_patterns()) {
                         Ok(Some(project)) => scan.projects.push(project),
                         Ok(None) => {}
                         Err(problem) => scan.problems.push(problem),
@@ -51,7 +51,11 @@ impl ProjectScanner for FsScanner {
 }
 
 /// A project if `entry` is a folder with at least one top-level `.als`; `Backup/` is never entered.
-fn inspect(entry: &DirEntry, category: Category) -> Result<Option<ScannedProject>, ScanProblem> {
+fn inspect(
+    entry: &DirEntry,
+    category: Category,
+    patterns: &[BouncePattern],
+) -> Result<Option<ScannedProject>, ScanProblem> {
     let path = entry.path();
     let file_type = entry
         .file_type()
@@ -59,55 +63,83 @@ fn inspect(entry: &DirEntry, category: Category) -> Result<Option<ScannedProject
     if !file_type.is_dir() {
         return Ok(None);
     }
-    let Some(sets) = find_sets(&path)? else {
+    let contents = read_contents(&path, patterns)?;
+    if contents.sets.is_empty() {
         return Ok(None);
-    };
+    }
     let id = read_or_create_marker(&path)?;
     Ok(Some(ScannedProject {
         id,
         folder_name: entry.file_name().to_string_lossy().into_owned(),
         path,
         category,
-        // E4: a time jiff cannot represent shows as "no date" rather than hiding the project.
-        last_edited: sets
-            .newest
-            .and_then(|modified| Timestamp::try_from(modified).ok()),
+        sets: contents.sets,
+        bounces: contents.bounces,
     }))
 }
 
-/// A folder's top-level `.als` files, summarised.
-#[derive(Debug)]
-struct Sets {
-    /// Newest modification time, if the filesystem reports one.
-    newest: Option<SystemTime>,
+/// A project folder's top-level sets and bounces.
+#[derive(Debug, Default)]
+struct Contents {
+    sets: Vec<SetFile>,
+    bounces: Vec<Bounce>,
 }
 
-/// `None` if the folder holds no top-level `.als`.
-fn find_sets(folder: &Path) -> Result<Option<Sets>, ScanProblem> {
+/// Reads the top level of `folder` once, keeping `.als` files and files that follow a pattern.
+fn read_contents(folder: &Path, patterns: &[BouncePattern]) -> Result<Contents, ScanProblem> {
     let entries =
         fs::read_dir(folder).map_err(|source| io_problem("cannot read folder", folder, source))?;
-    let mut sets: Option<Sets> = None;
+    let mut contents = Contents::default();
     for entry in entries {
         let entry = entry.map_err(|source| io_problem("cannot read folder", folder, source))?;
-        let path = entry.path();
-        let is_set = path
+        // A name that is not UTF-8 (possible on Linux, not on APFS) could not be opened again from
+        // its display form, so it is not listed.
+        let Ok(file_name) = entry.file_name().into_string() else {
+            continue;
+        };
+        let is_set = Path::new(&file_name)
             .extension()
             .is_some_and(|extension| extension.eq_ignore_ascii_case("als"));
-        if !is_set {
+        // A set is never a bounce, whatever the patterns say: the project must keep its sets.
+        let version = if is_set {
+            None
+        } else {
+            bounce_version(patterns, &file_name)
+        };
+        if !is_set && version.is_none() {
             continue;
         }
-        let metadata = entry
-            .metadata()
-            .map_err(|source| io_problem("cannot read", &path, source))?;
+        let path = entry.path();
+        let metadata = match entry.metadata() {
+            Ok(metadata) => metadata,
+            // Deleted or renamed since it was listed (e.g. Live finishing an export): skip it rather
+            // than drop the whole project from this scan.
+            Err(error) if error.kind() == io::ErrorKind::NotFound => continue,
+            Err(source) => return Err(io_problem("cannot read", &path, source)),
+        };
         if !metadata.is_file() {
             continue;
         }
-        // E4: a filesystem without mtimes still lists the project, just undated.
-        let modified = metadata.modified().ok();
-        let newest = sets.and_then(|sets| sets.newest).max(modified);
-        sets = Some(Sets { newest });
+        // E4: a filesystem without mtimes (or one jiff cannot represent) still lists the file,
+        // just undated.
+        let modified = metadata
+            .modified()
+            .ok()
+            .and_then(|modified| Timestamp::try_from(modified).ok());
+        if let Some(version) = version {
+            contents.bounces.push(Bounce {
+                file_name,
+                version,
+                modified,
+            });
+        } else {
+            contents.sets.push(SetFile {
+                file_name,
+                modified,
+            });
+        }
     }
-    Ok(sets)
+    Ok(contents)
 }
 
 fn read_or_create_marker(folder: &Path) -> Result<ProjectId, ScanProblem> {
@@ -229,12 +261,12 @@ mod tests {
     }
 
     #[test]
-    fn last_edited_is_the_newest_set() {
+    fn sets_are_listed_with_their_modification_times() {
         let vault = vault();
         let older = add_file(&vault, "wip/a Project/old.als", "");
         let newer = add_file(&vault, "wip/a Project/new.als", "");
         let set_mtime = |path: &Path, second: u64| {
-            let time = SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(second);
+            let time = std::time::SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(second);
             fs::File::options()
                 .write(true)
                 .open(path)
@@ -245,10 +277,14 @@ mod tests {
         set_mtime(&older, 1_000);
         set_mtime(&newer, 2_000);
         let scan = FsScanner.scan(&vault.layout);
-        assert_eq!(
-            scan.projects[0].last_edited,
-            Some(Timestamp::from_second(2_000).unwrap())
-        );
+        let mut sets: Vec<_> = scan.projects[0]
+            .sets
+            .iter()
+            .map(|set| (set.file_name.as_str(), set.modified))
+            .collect();
+        sets.sort();
+        let at = |second| Some(Timestamp::from_second(second).unwrap());
+        assert_eq!(sets, [("new.als", at(2_000)), ("old.als", at(1_000))]);
     }
 
     #[test]
@@ -266,5 +302,43 @@ mod tests {
             scan.problems.as_slice(),
             [ScanProblem::InvalidMarker { .. }]
         ));
+    }
+
+    #[test]
+    fn top_level_files_following_a_pattern_are_bounces() {
+        let vault = vault();
+        add_file(&vault, "wip/a Project/a.als", "");
+        add_file(&vault, "wip/a Project/a v2.mp3", "");
+        add_file(&vault, "wip/a Project/a_v3.MP3", "");
+        add_file(&vault, "wip/a Project/a.mp3", "");
+        add_file(&vault, "wip/a Project/stems/a v9.mp3", "");
+        add_file(&vault, "wip/a Project/folder v4.mp3/x", "");
+        let scan = FsScanner.scan(&vault.layout);
+        let mut bounces: Vec<_> = scan.projects[0]
+            .bounces
+            .iter()
+            .map(|b| (b.file_name.as_str(), b.version))
+            .collect();
+        bounces.sort_unstable();
+        assert_eq!(bounces, [("a v2.mp3", 2), ("a_v3.MP3", 3)]);
+    }
+
+    #[test]
+    fn a_folder_with_bounces_but_no_set_is_not_a_project() {
+        let vault = vault();
+        add_file(&vault, "wip/renders/a v2.mp3", "");
+        assert_eq!(FsScanner.scan(&vault.layout).projects.len(), 0);
+    }
+
+    #[test]
+    fn a_set_matching_a_bounce_pattern_stays_a_set() {
+        let mut vault = vault();
+        let pattern = BouncePattern::parse("{name} v{version}.als").unwrap();
+        vault.layout = vault.layout.with_bounce_patterns(vec![pattern]);
+        add_file(&vault, "wip/a Project/a v2.als", "");
+        let scan = FsScanner.scan(&vault.layout);
+        let project = &scan.projects[0];
+        assert_eq!(project.sets[0].file_name, "a v2.als");
+        assert_eq!(project.bounces, []);
     }
 }

@@ -1,5 +1,6 @@
 //! Pure types and rules: no I/O, no clock (S2).
 
+pub mod bounce;
 pub mod category;
 pub mod ids;
 pub mod journal;

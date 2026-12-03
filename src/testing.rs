@@ -10,10 +10,11 @@ use jiff::{SignedDuration, Timestamp};
 use crate::app::Adapters;
 use crate::clock::Clock;
 use crate::desktop::{Launcher, OpenError};
+use crate::domain::bounce::{Bounce, bounce_version, default_patterns};
 use crate::domain::category::{Category, Layout};
 use crate::domain::ids::ProjectId;
 use crate::domain::journal::Journal;
-use crate::domain::project::ScannedProject;
+use crate::domain::project::{ScannedProject, SetFile};
 use crate::store::journal_file::{JournalStore, StoreError};
 use crate::store::notes::{NOTE_FILE, NoteError, NoteStore};
 use crate::vault::{ProjectScanner, Scan, ScanProblem};
@@ -45,16 +46,21 @@ pub fn found(n: u128, folder: &str, category: Category, edited: i64) -> ScannedP
         folder_name: folder.to_owned(),
         path: Path::new("/vault").join(stage).join(folder),
         category,
-        last_edited: Some(Timestamp::from_second(edited).unwrap()),
+        sets: vec![SetFile {
+            file_name: format!("{}.als", folder.trim_end_matches(" Project")),
+            modified: Some(Timestamp::from_second(edited).unwrap()),
+        }],
+        bounces: Vec::new(),
     }
 }
 
 /// Like [`found`] but with no set modification time.
 pub fn undated(n: u128, folder: &str, category: Category) -> ScannedProject {
-    ScannedProject {
-        last_edited: None,
-        ..found(n, folder, category, 0)
+    let mut project = found(n, folder, category, 0);
+    for set in &mut project.sets {
+        set.modified = None;
     }
+    project
 }
 
 /// A scanner whose results the test can change between refreshes.
@@ -225,14 +231,38 @@ pub struct FakeLauncher {
 }
 
 impl Launcher for FakeLauncher {
-    fn open_folder(&self, folder: &Path) -> Result<(), OpenError> {
+    fn open(&self, path: &Path) -> Result<(), OpenError> {
         if self.fail.get() {
             return Err(OpenError {
-                folder: folder.to_owned(),
+                path: path.to_owned(),
                 source: std::io::Error::other("open exited with exit status: 1"),
             });
         }
-        self.opened.borrow_mut().push(folder.to_owned());
+        self.opened.borrow_mut().push(path.to_owned());
         Ok(())
     }
+}
+
+/// `project` with these extra sets (modified `edited`) and bounces (undated, versions read with the
+/// default patterns), as a real folder would hold them.
+pub fn with_files(
+    mut project: ScannedProject,
+    sets: &[(&str, i64)],
+    bounces: &[&str],
+) -> ScannedProject {
+    project
+        .sets
+        .extend(sets.iter().map(|(file_name, edited)| SetFile {
+            file_name: (*file_name).to_owned(),
+            modified: Some(Timestamp::from_second(*edited).unwrap()),
+        }));
+    let patterns = default_patterns();
+    project
+        .bounces
+        .extend(bounces.iter().map(|file_name| Bounce {
+            file_name: (*file_name).to_owned(),
+            version: bounce_version(&patterns, file_name).unwrap(),
+            modified: None,
+        }));
+    project
 }

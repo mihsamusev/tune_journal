@@ -10,7 +10,7 @@ use crate::domain::category::Category;
 use crate::domain::listing::{SortColumn, SortDirection, Summary};
 use crate::domain::project::{Project, ProjectIssue};
 
-/// Shown where a project has no date.
+/// Shown where a project has no date, or no bounce.
 const NO_DATE: &str = "—";
 
 /// Everything the main window shows.
@@ -54,6 +54,8 @@ pub struct RowView {
     pub time_spent: String,
     /// Last edited, `dd.mm.yy hh:mm` in local time.
     pub last_edited: String,
+    /// Latest bounce version, e.g. "v5", or "—".
+    pub latest_bounce: String,
     /// Problem to flag on the row.
     pub issue: Option<String>,
     /// Whether it is selected.
@@ -75,8 +77,30 @@ pub struct DetailView {
     pub path: String,
     /// Problem to explain, if any.
     pub issue: Option<String>,
+    /// Its sets, newest first.
+    pub sets: Vec<SetView>,
+    /// Its bounces, latest first.
+    pub bounces: Vec<BounceView>,
     /// The project's note.
     pub note: NoteView,
+}
+
+/// A set in the detail pane.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SetView {
+    /// File name inside the project folder; what Open opens.
+    pub file_name: String,
+    /// Last modified, local time.
+    pub modified: String,
+}
+
+/// A bounce in the detail pane.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BounceView {
+    /// Its version, e.g. "v5".
+    pub version: String,
+    /// File name inside the project folder; what Open opens.
+    pub file_name: String,
 }
 
 /// The note editor.
@@ -194,6 +218,10 @@ impl App {
             category: project.category.label(),
             time_spent: project.time_spent.to_string(),
             last_edited: format_date(project.last_edited, time_zone),
+            latest_bounce: project.latest_bounce().map_or_else(
+                || NO_DATE.to_owned(),
+                |bounce| format!("v{}", bounce.version),
+            ),
             issue: project.issue.as_ref().map(issue_text),
             selected: self.selected.as_ref() == Some(&project.path),
         }
@@ -208,6 +236,22 @@ fn detail(project: &Project, note: NoteView, time_zone: &TimeZone) -> DetailView
         last_edited: format_date(project.last_edited, time_zone),
         path: project.path.display().to_string(),
         issue: project.issue.as_ref().map(issue_text),
+        sets: project
+            .sets
+            .iter()
+            .map(|set| SetView {
+                file_name: set.file_name.clone(),
+                modified: format_date(set.modified, time_zone),
+            })
+            .collect(),
+        bounces: project
+            .bounces
+            .iter()
+            .map(|bounce| BounceView {
+                version: format!("v{}", bounce.version),
+                file_name: bounce.file_name.clone(),
+            })
+            .collect(),
         note,
     }
 }

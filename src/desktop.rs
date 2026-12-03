@@ -1,20 +1,22 @@
-//! Hands things to the desktop: opening a folder in the file manager (Finder on macOS). Behind a
+//! Hands things to the desktop: a folder to the file manager (Finder on macOS), a file to its default
+//! app (a set to Ableton, a bounce to the audio player). Behind a
 //! trait so the controller is tested without launching anything (S3).
 
 use std::io;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-/// Hands files and folders to other apps. Only folders so far; opening sets comes with milestone 3.
+/// Hands files and folders to other apps.
 pub trait Launcher {
-    /// Shows the contents of `folder` in a file manager window.
-    fn open_folder(&self, folder: &Path) -> Result<(), OpenError>;
+    /// Opens `path` as if double-clicked: a folder in a file manager window, a file in its default
+    /// app.
+    fn open(&self, path: &Path) -> Result<(), OpenError>;
 }
 
 /// The operating system's file manager: `open` on macOS, `xdg-open` elsewhere.
 #[derive(Debug, Clone)]
 pub struct SystemLauncher {
-    /// The program given the folder; replaced by a stand-in script in tests.
+    /// The program given the path; replaced by a stand-in script in tests.
     program: PathBuf,
 }
 
@@ -32,14 +34,14 @@ impl Default for SystemLauncher {
 }
 
 impl Launcher for SystemLauncher {
-    fn open_folder(&self, folder: &Path) -> Result<(), OpenError> {
+    fn open(&self, path: &Path) -> Result<(), OpenError> {
         let error = |source| OpenError {
-            folder: folder.to_owned(),
+            path: path.to_owned(),
             source,
         };
-        // The folder is one argument, never parsed by a shell: names with spaces arrive whole.
+        // The path is one argument, never parsed by a shell: names with spaces arrive whole.
         let status = Command::new(&self.program)
-            .arg(folder)
+            .arg(path)
             .status()
             .map_err(error)?;
         if status.success() {
@@ -53,12 +55,12 @@ impl Launcher for SystemLauncher {
     }
 }
 
-/// A folder could not be opened (e.g. it was moved meanwhile).
+/// A file or folder could not be opened (e.g. it was moved meanwhile).
 #[derive(Debug, thiserror::Error)]
-#[error("cannot open folder {}", folder.display())]
+#[error("cannot open {}", path.display())]
 pub struct OpenError {
-    /// The folder.
-    pub folder: PathBuf,
+    /// What was to be opened.
+    pub path: PathBuf,
     /// Why.
     pub source: io::Error,
 }
@@ -91,7 +93,7 @@ mod tests {
             &format!(r#"printf '%s\n' "$#" "$@" > '{}'"#, args.display()),
         );
         launcher
-            .open_folder(Path::new("/vault/__in_progress/orc clouds Project"))
+            .open(Path::new("/vault/__in_progress/orc clouds Project"))
             .unwrap();
         assert_eq!(
             fs::read_to_string(&args).unwrap(),
@@ -103,8 +105,8 @@ mod tests {
     fn a_failing_program_is_reported_with_its_exit_status() {
         let dir = tempfile::tempdir().unwrap();
         let launcher = stand_in(dir.path(), "exit 3");
-        let error = launcher.open_folder(Path::new("/vault/gone")).unwrap_err();
-        assert_eq!(error.folder, Path::new("/vault/gone"));
+        let error = launcher.open(Path::new("/vault/gone")).unwrap_err();
+        assert_eq!(error.path, Path::new("/vault/gone"));
         assert!(
             error.source.to_string().ends_with("exit status: 3"),
             "{}",
@@ -118,7 +120,7 @@ mod tests {
         let launcher = SystemLauncher {
             program: dir.path().join("no such program"),
         };
-        let error = launcher.open_folder(dir.path()).unwrap_err();
+        let error = launcher.open(dir.path()).unwrap_err();
         assert_eq!(error.source.kind(), io::ErrorKind::NotFound);
     }
 
@@ -132,7 +134,7 @@ mod tests {
         let folder = dir.path().join("orc clouds Project");
         fs::create_dir(&folder).unwrap();
         fs::write(folder.join("orc clouds.als"), "").unwrap();
-        SystemLauncher::default().open_folder(&folder).unwrap();
+        SystemLauncher::default().open(&folder).unwrap();
 
         // Waits up to 5 s for Finder's window on the folder, closes it and says whether it came.
         let script = r#"

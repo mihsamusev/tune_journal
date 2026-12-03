@@ -4,7 +4,10 @@
 mod notes;
 mod view;
 
-pub use view::{DetailView, ListView, NoteView, NoteViewProblem, RowView, SaveStatus, TabView};
+pub use view::{
+    BounceView, DetailView, ListView, NoteView, NoteViewProblem, RowView, SaveStatus, SetView,
+    TabView,
+};
 
 use std::path::PathBuf;
 
@@ -199,7 +202,21 @@ impl App {
         let Some(folder) = self.selected_project().map(|project| project.path.clone()) else {
             return;
         };
-        if let Err(error) = self.launcher.open_folder(&folder) {
+        if let Err(error) = self.launcher.open(&folder) {
+            self.problems.push(error_chain(&error));
+        }
+    }
+
+    /// Opens `file_name` from the selected project's folder in its default app: a set in Ableton, a
+    /// bounce in the audio player. A failure is shown in the problem banner.
+    pub fn open_project_file(&mut self, file_name: &str) {
+        let Some(path) = self
+            .selected_project()
+            .map(|project| project.path.join(file_name))
+        else {
+            return;
+        };
+        if let Err(error) = self.launcher.open(&path) {
             self.problems.push(error_chain(&error));
         }
     }
