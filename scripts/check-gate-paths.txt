@@ -1,0 +1,20 @@
+# Paths that define the quality gate. One per line; a trailing / means a directory prefix.
+# Read by .claude/hooks/guard-config.py (local approval prompt) and
+# scripts/check-gate-changes.sh (CI: PRs touching these need the `gate-change` label).
+Cargo.toml
+clippy.toml
+.clippy.toml
+deny.toml
+rust-toolchain
+rust-toolchain.toml
+.cargo/
+CLAUDE.md
+docs/rust-guidelines.md
+.claude/settings.json
+.claude/settings.local.json
+.claude/agents/
+.claude/hooks/
+.claude/commands/
+.githooks/
+.github/
+scripts/
