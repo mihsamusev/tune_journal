@@ -6,7 +6,7 @@ ListView {
     tabs: [
         TabView {
             category: None,
-            label: "All 3",
+            label: "All 4",
             active: true,
         },
         TabView {
@@ -20,7 +20,7 @@ ListView {
             category: Some(
                 Done,
             ),
-            label: "Done 0",
+            label: "Done 1",
             active: false,
         },
         TabView {
@@ -45,7 +45,7 @@ ListView {
             path: "/vault/__released/summoner",
             name: "summoner",
             category: "Released",
-            time_spent: "00:00",
+            time_spent: "01:00",
             last_edited: "11.11.25 09:30",
             issue: Some(
                 "Same ID as /vault/__released/summoner copy: copied project? Delete .ableton-timer-id from one of them.",
@@ -56,11 +56,20 @@ ListView {
             path: "/vault/__released/summoner copy",
             name: "summoner copy",
             category: "Released",
-            time_spent: "00:00",
+            time_spent: "01:00",
             last_edited: "14.11.23 22:13",
             issue: Some(
                 "Same ID as /vault/__released/summoner: copied project? Delete .ableton-timer-id from one of them.",
             ),
+            selected: false,
+        },
+        RowView {
+            path: "/vault/__done/no date Project",
+            name: "no date",
+            category: "Done",
+            time_spent: "00:00",
+            last_edited: "—",
+            issue: None,
             selected: false,
         },
     ],
@@ -68,7 +77,7 @@ ListView {
         LastEdited,
         Descending,
     ),
-    footer: "3 projects · 12:40 total",
+    footer: "4 projects · 13:40 total",
     problems: [],
     detail: Some(
         DetailView {

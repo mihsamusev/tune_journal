@@ -66,7 +66,7 @@ impl eframe::App for Window {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         // Rescan when the window comes back to the front: picks up changes made in Finder or Live.
         let focused = ui.ctx().input(|input| input.focused);
-        if focused && !self.was_focused {
+        if gained_focus(self.was_focused, focused) {
             self.app.refresh();
         }
         self.was_focused = focused;
@@ -74,6 +74,12 @@ impl eframe::App for Window {
         let view = self.app.view(&self.time_zone);
         list::show(ui, &mut self.app, &view);
     }
+}
+
+/// True only on the frame the window comes to the front, so the vault is rescanned once per focus,
+/// not on every frame while focused.
+fn gained_focus(was_focused: bool, focused: bool) -> bool {
+    focused && !was_focused
 }
 
 #[derive(Debug)]

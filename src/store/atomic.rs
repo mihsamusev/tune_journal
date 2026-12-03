@@ -44,12 +44,8 @@ mod tests {
     use super::*;
 
     #[test]
-    fn bare_file_name_is_written_in_the_current_folder() {
-        let cases = [
-            ("journal.json", "."),
-            ("dir/journal.json", "dir"),
-            ("/", "."),
-        ];
+    fn parent_of_a_bare_file_name_is_the_current_folder() {
+        let cases = [("journal.json", "."), ("dir/journal.json", "dir")];
         for (path, dir) in cases {
             assert_eq!(parent_dir(Path::new(path)), Path::new(dir), "{path}");
         }

@@ -7,23 +7,8 @@ use jiff::tz::TimeZone;
 use super::*;
 use crate::domain::ids::Seconds;
 use crate::domain::journal::ProjectRecord;
-use crate::testing::{FakeScanner, FakeStore, found, id, layout};
-use crate::vault::{Scan, ScanProblem};
-
-struct BrokenScanner;
-
-impl ProjectScanner for BrokenScanner {
-    fn scan(&self, _layout: &Layout) -> Scan {
-        Scan {
-            projects: Vec::new(),
-            problems: vec![ScanProblem::Io {
-                action: "cannot read stage folder",
-                path: "/vault/__done".into(),
-                source: std::io::Error::other("permission denied"),
-            }],
-        }
-    }
-}
+use crate::store::legacy::LegacyError;
+use crate::testing::{FakeScanner, FakeStore, UnreadableFolder, found, id, layout, undated};
 
 fn legacy(n: u128, path: &str, seconds: u64) -> Journal {
     Journal::from_records([(
@@ -43,35 +28,6 @@ fn start(scanner: &FakeScanner, store: &FakeStore, import: Option<Journal>) -> A
         || Ok(import),
     )
     .unwrap()
-}
-
-fn row_names(app: &App) -> Vec<String> {
-    app.view(&TimeZone::UTC)
-        .rows
-        .into_iter()
-        .map(|row| row.name)
-        .collect()
-}
-
-#[test]
-fn first_run_imports_legacy_time_and_saves_the_journal() {
-    let scanner = FakeScanner::default();
-    scanner
-        .0
-        .borrow_mut()
-        .push(found(1, "a Project", Category::InProgress, 100));
-    let store = FakeStore::default();
-    let app = start(
-        &scanner,
-        &store,
-        Some(legacy(1, "/vault/old/a Project", 3_600)),
-    );
-    assert_eq!(app.view(&TimeZone::UTC).rows[0].time_spent, "01:00");
-    let saved = store.saved.borrow().clone().unwrap();
-    assert_eq!(
-        saved.record(id(1)).unwrap().last_path,
-        Path::new("/vault/__in_progress/a Project")
-    );
 }
 
 #[test]
@@ -109,56 +65,13 @@ fn refresh_saves_only_when_a_project_appeared_or_moved() {
 }
 
 #[test]
-fn tabs_count_each_category_and_filter_the_rows() {
-    let scanner = FakeScanner::default();
-    scanner.0.borrow_mut().extend([
-        found(1, "a", Category::InProgress, 300),
-        found(2, "b", Category::InProgress, 200),
-        found(3, "c", Category::Released, 100),
-    ]);
-    let mut app = start(&scanner, &FakeStore::default(), None);
-    app.show_category(Some(Category::InProgress));
-    let view = app.view(&TimeZone::UTC);
-    let labels: Vec<_> = view
-        .tabs
-        .iter()
-        .map(|tab| (tab.label.as_str(), tab.active))
-        .collect();
-    assert_eq!(
-        labels,
-        [
-            ("All 3", false),
-            ("In progress 2", true),
-            ("Done 0", false),
-            ("Released 1", false)
-        ]
-    );
-    assert_eq!(row_names(&app), ["a", "b"]);
-}
-
-#[test]
-fn selection_is_dropped_when_the_project_disappears() {
-    let scanner = FakeScanner::default();
-    scanner
-        .0
-        .borrow_mut()
-        .push(found(1, "a", Category::InProgress, 100));
-    let mut app = start(&scanner, &FakeStore::default(), None);
-    app.select("/vault/__in_progress/a".into());
-    assert_eq!(
-        app.view(&TimeZone::UTC).detail.map(|d| d.name),
-        Some("a".to_owned())
-    );
-    scanner.0.borrow_mut().clear();
-    app.refresh();
-    assert_eq!(app.view(&TimeZone::UTC).detail, None);
-}
-
-#[test]
 fn scan_problems_are_shown_and_the_app_still_starts() {
     let app = App::start(
         layout(),
-        Box::new(BrokenScanner),
+        Box::new(UnreadableFolder {
+            inner: FakeScanner::default(),
+            folder: "/vault/__done".into(),
+        }),
         Box::new(FakeStore::default()),
         || Ok(None),
     )
@@ -167,23 +80,6 @@ fn scan_problems_are_shown_and_the_app_still_starts() {
         app.view(&TimeZone::UTC).problems,
         ["cannot read stage folder /vault/__done: permission denied"]
     );
-}
-
-#[test]
-fn view_snapshot() {
-    let scanner = FakeScanner::default();
-    scanner.0.borrow_mut().extend([
-        found(1, "orc clouds Project", Category::InProgress, 1_764_770_520),
-        found(2, "summoner", Category::Released, 1_762_853_400),
-        found(2, "summoner copy", Category::Released, 1_700_000_000),
-    ]);
-    let mut app = start(
-        &scanner,
-        &FakeStore::default(),
-        Some(legacy(1, "/x", 45_600)),
-    );
-    app.select("/vault/__in_progress/orc clouds Project".into());
-    insta::assert_debug_snapshot!(app.view(&TimeZone::UTC));
 }
 
 #[test]
@@ -243,4 +139,151 @@ fn only_the_clicked_copy_of_a_duplicated_project_is_selected() {
         view.detail.map(|detail| detail.name),
         Some("a copy".to_owned())
     );
+}
+
+#[test]
+fn unreadable_journal_stops_startup_without_saving() {
+    let store = FakeStore::default();
+    store.fail_load.set(true);
+    let result = App::start(
+        layout(),
+        Box::new(FakeScanner::default()),
+        Box::new(store.clone()),
+        || Ok(Some(legacy(1, "/old/a", 600))),
+    );
+    assert!(matches!(result, Err(StartError::Store(_))));
+    assert_eq!(*store.saves.borrow(), 0);
+}
+
+#[test]
+fn failed_import_stops_startup_without_saving() {
+    let store = FakeStore::default();
+    let result = App::start(
+        layout(),
+        Box::new(FakeScanner::default()),
+        Box::new(store.clone()),
+        || {
+            Err(LegacyError::Read {
+                path: "/old/store.json".into(),
+                source: std::io::Error::other("denied"),
+            })
+        },
+    );
+    assert!(matches!(result, Err(StartError::Legacy(_))));
+    assert_eq!(*store.saves.borrow(), 0);
+}
+
+#[test]
+fn first_run_saves_the_import_even_when_nothing_on_disk_changed() {
+    let imported = legacy(7, "/vault/old/gone Project", 600);
+    let store = FakeStore::default();
+    start(&FakeScanner::default(), &store, Some(imported.clone()));
+    assert_eq!(*store.saved.borrow(), Some(imported));
+    assert_eq!(*store.saves.borrow(), 1);
+}
+
+#[test]
+fn imported_time_is_shown_for_a_project_found_on_disk() {
+    let scanner = FakeScanner::default();
+    scanner
+        .0
+        .borrow_mut()
+        .push(found(1, "a Project", Category::InProgress, 100));
+    let app = start(
+        &scanner,
+        &FakeStore::default(),
+        Some(legacy(1, "/old/a Project", 3_600)),
+    );
+    assert_eq!(app.view(&TimeZone::UTC).rows[0].time_spent, "01:00");
+}
+
+#[test]
+fn tab_counts_stay_totals_while_a_category_is_shown() {
+    let scanner = FakeScanner::default();
+    scanner.0.borrow_mut().extend([
+        found(1, "a", Category::InProgress, 300),
+        found(2, "b", Category::InProgress, 200),
+        found(3, "c", Category::Released, 100),
+    ]);
+    let mut app = start(&scanner, &FakeStore::default(), None);
+    app.show_category(Some(Category::InProgress));
+    let view = app.view(&TimeZone::UTC);
+    let labels: Vec<_> = view
+        .tabs
+        .iter()
+        .map(|tab| (tab.label.as_str(), tab.active))
+        .collect();
+    assert_eq!(
+        labels,
+        [
+            ("All 3", false),
+            ("In progress 2", true),
+            ("Done 0", false),
+            ("Released 1", false)
+        ]
+    );
+}
+
+#[test]
+fn a_project_that_disappears_is_not_reselected_when_it_comes_back() {
+    let scanner = FakeScanner::default();
+    scanner
+        .0
+        .borrow_mut()
+        .push(found(1, "a", Category::InProgress, 100));
+    let mut app = start(&scanner, &FakeStore::default(), None);
+    app.select("/vault/__in_progress/a".into());
+    let gone = std::mem::take(&mut *scanner.0.borrow_mut());
+    app.refresh();
+    *scanner.0.borrow_mut() = gone;
+    app.refresh();
+    assert_eq!(app.view(&TimeZone::UTC).detail, None);
+}
+
+/// The view model for a vault with the formatting edge cases: an undated project, copied folders
+/// that share time, and the "All" tab.
+#[test]
+fn view_snapshot() {
+    let scanner = FakeScanner::default();
+    scanner.0.borrow_mut().extend([
+        found(1, "orc clouds Project", Category::InProgress, 1_764_770_520),
+        found(2, "summoner", Category::Released, 1_762_853_400),
+        found(2, "summoner copy", Category::Released, 1_700_000_000),
+        undated(3, "no date Project", Category::Done),
+    ]);
+    let journal = Journal::from_records([
+        (
+            id(1),
+            ProjectRecord {
+                last_path: "/x".into(),
+                imported_seconds: Seconds::new(45_600),
+            },
+        ),
+        (
+            id(2),
+            ProjectRecord {
+                last_path: "/y".into(),
+                imported_seconds: Seconds::new(3_600),
+            },
+        ),
+    ]);
+    let mut app = start(&scanner, &FakeStore::default(), Some(journal));
+    app.select("/vault/__in_progress/orc clouds Project".into());
+    insta::assert_debug_snapshot!(app.view(&TimeZone::UTC));
+}
+
+#[test]
+fn footer_summarises_only_the_visible_rows() {
+    let scanner = FakeScanner::default();
+    scanner.0.borrow_mut().extend([
+        found(1, "a", Category::InProgress, 300),
+        found(2, "b", Category::Released, 100),
+    ]);
+    let mut app = start(
+        &scanner,
+        &FakeStore::default(),
+        Some(legacy(2, "/old/b", 600)),
+    );
+    app.show_category(Some(Category::Released));
+    assert_eq!(app.view(&TimeZone::UTC).footer, "1 project · 00:10 total");
 }

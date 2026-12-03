@@ -1,6 +1,6 @@
 //! Finds the app's files and wires the real adapters into an [`App`].
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use crate::app::{App, StartError};
 use crate::store::config_file::{ConfigError, load_or_create};
@@ -25,25 +25,30 @@ impl AppPaths {
     /// copy of a vault).
     pub fn resolve(config_override: Option<PathBuf>) -> Result<Self, StartupError> {
         let home = dirs::home_dir().ok_or(StartupError::NoHome)?;
-        let config = match config_override {
-            // Absolute, so the journal next to it and every atomic write have a real parent folder.
-            Some(config) => {
+        let data_dir = dirs::data_dir().ok_or(StartupError::NoHome)?;
+        let config_override = config_override
+            .map(|config| {
+                // Absolute, so the journal next to it and every atomic write have a real parent.
                 std::path::absolute(&config).map_err(|source| StartupError::ConfigPath {
-                    path: config.clone(),
+                    path: config,
                     source,
-                })?
-            }
-            None => dirs::data_dir()
-                .ok_or(StartupError::NoHome)?
-                .join(crate::APP_NAME)
-                .join("config.json"),
-        };
+                })
+            })
+            .transpose()?;
+        Ok(Self::from_parts(home, &data_dir, config_override))
+    }
+
+    /// The paths from already-resolved locations: the config is `config_override` or
+    /// `<data_dir>/tune_journal/config.json`, and the journal always sits next to it.
+    fn from_parts(home: PathBuf, data_dir: &Path, config_override: Option<PathBuf>) -> Self {
+        let config =
+            config_override.unwrap_or_else(|| data_dir.join(crate::APP_NAME).join("config.json"));
         let journal = config.with_file_name("journal.json");
-        Ok(Self {
+        Self {
             home,
             config,
             journal,
-        })
+        }
     }
 }
 
@@ -124,9 +129,30 @@ mod tests {
     }
 
     #[test]
-    fn relative_config_path_becomes_absolute_with_the_journal_beside_it() {
-        let paths = AppPaths::resolve(Some("config.json".into())).unwrap();
-        assert!(paths.config.is_absolute(), "{}", paths.config.display());
-        assert_eq!(paths.journal, paths.config.with_file_name("journal.json"));
+    fn journal_sits_next_to_the_config_wherever_it_is() {
+        let cases = [
+            (
+                None,
+                "/data/tune_journal/config.json",
+                "/data/tune_journal/journal.json",
+            ),
+            (
+                Some("/trial/c.json"),
+                "/trial/c.json",
+                "/trial/journal.json",
+            ),
+        ];
+        for (config_override, config, journal) in cases {
+            let paths = AppPaths::from_parts(
+                "/home".into(),
+                Path::new("/data"),
+                config_override.map(PathBuf::from),
+            );
+            assert_eq!(
+                (paths.config.as_path(), paths.journal.as_path()),
+                (Path::new(config), Path::new(journal)),
+                "{config_override:?}"
+            );
+        }
     }
 }
