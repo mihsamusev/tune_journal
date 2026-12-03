@@ -5,8 +5,6 @@ use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use jiff::tz::TimeZone;
 
-use eframe::egui;
-
 use super::{list, setup};
 use crate::app::App;
 use crate::domain::category::Category;
@@ -142,6 +140,8 @@ fn clicking_a_row_shows_the_project_in_the_detail_pane() {
 /// deliberate visual change: `UPDATE_SNAPSHOTS=1 cargo test`, then look at the new PNGs.
 #[cfg(target_os = "macos")]
 mod images {
+    use eframe::egui;
+
     use super::*;
     use crate::testing::{FakeScanner, FakeStore, found, layout};
 
