@@ -219,8 +219,8 @@ impl App {
         }
     }
 
-    /// Opens `file_name` from the selected project's folder in its default app: a set in Ableton, a
-    /// bounce in the audio player. A failure is shown in the problem banner.
+    /// Opens `file_name` from the selected project's folder in its default app (a set in Ableton). A
+    /// failure is shown in the problem banner.
     pub fn open_project_file(&mut self, file_name: &str) {
         let Some(path) = self
             .selected_project()

@@ -3,7 +3,7 @@
 use eframe::egui::{self, Align, Frame, Label, Layout, Margin, Panel, RichText, Sense, TextEdit};
 use egui_extras::{Column, TableBuilder};
 
-use super::{detail, palette};
+use super::{detail, icons, palette};
 use crate::app::{App, ListView, RowView};
 use crate::domain::listing::{SortColumn, SortDirection};
 
@@ -57,9 +57,8 @@ fn toolbar(ui: &mut egui::Ui, app: &mut App, view: &ListView) {
         if let Some(player) = &view.player {
             // What plays, wherever you are in the list, with a button to stop or resume it.
             ui.separator();
-            let (label, hint) = detail::play_button(player.playing);
-            if ui.button(label).on_hover_text(hint).clicked() {
-                app.play_or_stop();
+            if icons::button(ui, icons::play_or_pause(player.playing)).clicked() {
+                app.play_or_pause();
             }
             let mut name = RichText::new(&player.project_name);
             if player.playing {
