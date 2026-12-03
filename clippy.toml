@@ -1,0 +1,52 @@
+# Tests may panic, unwrap and index freely (E1). Lints with no clippy.toml test switch are
+# exempted for unit tests in src/lib.rs (`cfg_attr(test, allow(...))`) and per file in tests/.
+allow-unwrap-in-tests = true
+allow-expect-in-tests = true
+allow-panic-in-tests = true
+allow-dbg-in-tests = true
+allow-indexing-slicing-in-tests = true
+
+# I/O, environment, clock and sleep are confined to adapter modules (S2, S3, E5, X3, X4).
+# An adapter opts in at its top with
+#   #![expect(clippy::disallowed_types, clippy::disallowed_methods, reason = "S3: <which adapter>")]
+# Types catch every method on them (File::options, create_new, elapsed, ...); the methods list
+# covers free functions and Path helpers that touch the filesystem.
+disallowed-types = [
+  { path = "std::fs::File", reason = "E5/S2: files are opened in adapter modules only" },
+  { path = "std::fs::OpenOptions", reason = "E5: data is written through the atomic store writer" },
+  { path = "std::fs::DirEntry", reason = "S2: directory scanning belongs in an adapter" },
+  { path = "std::time::Instant", reason = "S3/X4: read time through the Clock trait" },
+  { path = "std::time::SystemTime", reason = "S3/X4: read time through the Clock trait" },
+]
+disallowed-methods = [
+  { path = "std::time::SystemTime::now", reason = "S3/X4: read time through the Clock trait" },
+  { path = "std::time::SystemTime::elapsed", reason = "S3/X4: read time through the Clock trait" },
+  { path = "std::time::Instant::now", reason = "S3/X4: read time through the Clock trait" },
+  { path = "std::time::Instant::elapsed", reason = "S3/X4: read time through the Clock trait" },
+  { path = "std::thread::sleep", reason = "X4: no sleeping; inject a Clock" },
+  { path = "std::env::home_dir", reason = "S3/X3: resolve paths in an adapter" },
+  { path = "std::env::var", reason = "S3: read the environment in an adapter" },
+  { path = "std::env::var_os", reason = "S3: read the environment in an adapter" },
+  { path = "std::env::current_dir", reason = "S3: resolve paths in an adapter" },
+  { path = "std::fs::write", reason = "E5: data is written through the atomic store writer" },
+  { path = "std::fs::copy", reason = "E5/S2: filesystem changes belong in an adapter" },
+  { path = "std::fs::rename", reason = "S2: filesystem changes belong in an adapter" },
+  { path = "std::fs::remove_file", reason = "S2: filesystem changes belong in an adapter" },
+  { path = "std::fs::remove_dir", reason = "S2: filesystem changes belong in an adapter" },
+  { path = "std::fs::remove_dir_all", reason = "S2: filesystem changes belong in an adapter" },
+  { path = "std::fs::create_dir", reason = "S2: filesystem changes belong in an adapter" },
+  { path = "std::fs::create_dir_all", reason = "S2: filesystem changes belong in an adapter" },
+  { path = "std::fs::read", reason = "S2: filesystem access belongs in an adapter" },
+  { path = "std::fs::read_to_string", reason = "S2: filesystem access belongs in an adapter" },
+  { path = "std::fs::read_dir", reason = "S2: filesystem access belongs in an adapter" },
+  { path = "std::fs::metadata", reason = "S2: filesystem access belongs in an adapter" },
+  { path = "std::fs::symlink_metadata", reason = "S2: filesystem access belongs in an adapter" },
+  { path = "std::fs::canonicalize", reason = "S2: filesystem access belongs in an adapter" },
+  { path = "std::path::Path::exists", reason = "S2: filesystem access belongs in an adapter" },
+  { path = "std::path::Path::try_exists", reason = "S2: filesystem access belongs in an adapter" },
+  { path = "std::path::Path::is_file", reason = "S2: filesystem access belongs in an adapter" },
+  { path = "std::path::Path::is_dir", reason = "S2: filesystem access belongs in an adapter" },
+  { path = "std::path::Path::metadata", reason = "S2: filesystem access belongs in an adapter" },
+  { path = "std::path::Path::read_dir", reason = "S2: filesystem access belongs in an adapter" },
+  { path = "std::path::Path::canonicalize", reason = "S2: filesystem access belongs in an adapter" },
+]

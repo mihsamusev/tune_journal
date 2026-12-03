@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+# Enabled by `git config core.hooksPath .githooks` (the Claude SessionStart hook sets it;
+# in a fresh clone run that command once).
+# check.sh runs on the working tree, so the tree must match what is being committed.
+set -euo pipefail
+cd "$(git rev-parse --show-toplevel)"
+
+if ! git diff --quiet -- '*.rs' '*.toml' Cargo.lock \
+   || [[ -n "$(git ls-files --others --exclude-standard -- '*.rs' '*.toml')" ]]; then
+  echo "pre-commit: unstaged or untracked Rust/TOML changes would be checked but not committed." >&2
+  echo "Stage them, or stash them with: git stash push --keep-index --include-untracked" >&2
+  exit 1
+fi
+exec scripts/check.sh

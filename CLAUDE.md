@@ -1,18 +1,9 @@
 # tune_journal
 
-Rust rewrite (and successor) of `ableton-timer`, a Go CLI that times work sessions on Ableton Live projects.
-The design doc lives in `docs/design.md` once written.
+Rust successor to `ableton-timer` (a Go CLI timing work sessions on Ableton projects). Design: `docs/design.md`.
 
-## Rules
-- Toolchain is pinned in `rust-toolchain.toml`; don't bump it casually.
-- Code must pass `cargo fmt --check` and `cargo clippy --all-targets -- -D warnings`. CI enforces both, plus `cargo test`.
-- No `unwrap()` / `expect()` outside tests. Propagate errors with `anyhow` (`?`, `.context(...)`).
-- Keep logic testable: pure functions and data types separate from I/O and the UI.
-- Add or update tests alongside behaviour changes.
-
-## Harness
-- `.claude/hooks/rust-check.sh` runs after every Write/Edit of a `.rs` file: `cargo fmt`, then clippy with `-D warnings`. If clippy fails, its output comes back to you; fix it before moving on.
-- The `rust-analyzer-lsp` plugin provides the LSP tool (hover, go to definition, references). Prefer it over grep for navigating Rust code.
-
-## Before committing
-`cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test`
+- Code and test rules: @docs/rust-guidelines.md. Each rule is tagged with what enforces it; only `[review]` rules rely on you.
+- Hooks run `cargo fmt`, clippy and `scripts/check-conventions.sh` after each edit. Fix what they report, never loosen the rules. Changes to lint config, hooks, CI or the guidelines need the user's approval.
+- `scripts/check.sh` is the full gate (git pre-commit hook and CI run it).
+- `/rust-review [target]` runs the read-only `rust-reviewer` agent. Use it before committing non-trivial changes.
+- Navigate Rust with the LSP tool (rust-analyzer) rather than grep.
