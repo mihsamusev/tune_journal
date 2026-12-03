@@ -80,8 +80,7 @@ edited by hand in the MVP:
     "released": ["__released"]
   },
   "bounce_patterns": ["{name} v{version}.mp3"],
-  "legacy_store": "~/Library/Application Support/ableton-timer/store.json",
-  "ableton_theme": "Default Dark Neutral Medium"
+  "legacy_store": "~/Library/Application Support/ableton-timer/store.json"
 }
 ```
 
@@ -91,7 +90,7 @@ edited by hand in the MVP:
 - Validation, parsed into domain types at load (T3): every category has at least one folder, no folder
   appears twice, each folder exists, each pattern parses. An invalid config shows an error screen that
   names the file and the problem. The app does not fall back silently.
-- `legacy_store` is optional; see 6.3. `ableton_theme` names one of Live's bundled themes; see 5.3.
+- `legacy_store` is optional; see 6.3.
 
 ### Bounce patterns
 
@@ -165,32 +164,30 @@ One bounce plays at a time, through the OS default output device, inside the app
 - The player sits behind an `AudioPlayer` trait (`load`, `play`, `stop`, `seek`, `position`,
   `duration`), so controller tests use a fake.
 
-### 5.3 Look: Ableton's theme and font
+### 5.3 Look
 
-The app looks like Live, using the theme and font **of the Live installed on this machine**, read at
-startup from `/Applications/Ableton Live 12*.app/Contents/App-Resources/`. Nothing from Ableton is
-copied into the repo or the binary: the Ableton Sans fonts are proprietary.
+The app looks like Live 12's default theme (Default Dark Neutral Medium) without depending on Live:
+the colours are constants in the app, and the font is an open font bundled with it.
 
-- **Colours.** `Themes/<ableton_theme>.ask` is XML with one `<Key Value="#rrggbb[aa]" />` per colour
-  (195 keys). A small table maps the keys the app needs to egui `Visuals`:
+- **Colours** (`ui/palette.rs`, each constant commented with the Live theme key it came from):
 
-  | Live key | Used for |
-  |---|---|
-  | `Desktop`, `SurfaceArea` | window and list background |
-  | `DetailViewBackground` | detail pane |
-  | `ControlForeground`, `TextDisabled` | text, disabled text |
-  | `ControlBackground`, `SurfaceHighlight` | widgets, hovered rows |
-  | `ChosenDefault` (Live's orange) | selection, active tab, slider |
-  | `ChosenPlay` (green) | running timer, playing bounce |
-  | `ChosenRecord` (red) | error banner |
-  | `SelectionFrame` | focus outline |
+  | Colour | Live key | Used for |
+  |---|---|---|
+  | `#2a2a2a` | `Desktop` | window background |
+  | `#242424` | `SurfaceArea` | list background |
+  | `#3e3e3e` | `DetailViewBackground` | detail pane |
+  | `#b5b5b5` | `ControlForeground` | text |
+  | `#757575` | `TextDisabled`, `SelectionFrame` | disabled text, focus outline |
+  | `#1e1e1e` | `ControlBackground` | widgets, text fields |
+  | `#464646` | `SurfaceHighlight` | hovered rows |
+  | `#ffad56` | `ChosenDefault` | selection, active tab, slider |
+  | `#00d38d` | `ChosenPlay` | running timer, playing bounce |
+  | `#ff5559` | `ChosenRecord` | error banner |
 
-- **Font.** `Fonts/AbletonSansSmall-Regular.ttf` and `-Bold.ttf` are loaded into egui's font
-  definitions as the proportional family.
-- **Fallback.** If Live, the theme or a key is missing, the app uses egui's default dark visuals and
-  font for whatever is missing, and the settings show which part fell back. It is never an error.
-- Parsing the theme XML into a `Palette` is a pure function (`roxmltree`) tested on a fixture. Finding
-  and reading the files is an adapter.
+- **Font.** Live's Ableton Sans is proprietary, so the app bundles **Inter** (SIL OFL 1.1), a
+  grotesque built for small UI text and the closest open match. The TTFs and the licence go in
+  `assets/fonts/` and are embedded with `include_bytes!`. Swapping to another open font later
+  touches only that folder and one function.
 
 ## 6. Data
 
@@ -322,7 +319,6 @@ src/
   vault/           filesystem adapter: VaultScanner trait, scan, markers, move
   launch.rs        Launcher trait + `open` adapter
   audio.rs         AudioPlayer trait + rodio adapter
-  look.rs          Live theme/font loading (adapter) + theme XML → Palette (pure)
   ableton.rs       AbletonProbe trait + Log.txt / process adapter; is-open decision
   clock.rs         Clock trait + system clock adapter
   app/             controller: holds state, turns UI commands into domain calls and adapter
@@ -348,7 +344,6 @@ live. `ui/` stays thin, with a few `egui_kittest` snapshot tests of the list and
 | `fs4` | lock file for single instance |
 | `rodio` (features `symphonia-mp3`, `symphonia-wav`) | in-app playback and seeking |
 | `sysinfo` | is Live running, and since when |
-| `roxmltree` | parse Live's `.ask` theme XML |
 | dev: `tempfile`, `proptest`, `insta`, `egui_kittest` | tests (X3, X5, X6) |
 
 **Licence note.** symphonia is MPL-2.0, which `deny.toml` does not allow yet. Milestone 4 needs either
@@ -374,7 +369,7 @@ still seeks reliably. Decide it when milestone 4 starts.
 ## 10. Milestones (one PR each)
 
 1. **Skeleton and read-only list:** config, scan, legacy import, journal store, sortable/filterable list,
-   Live theme and font.
+   palette and font.
 2. **Timer:** state machine, persistence, heartbeat, crash recovery, header controls.
 3. **Sets and bounces:** set picker and open, bounce patterns, reveal in Finder.
 4. **Player:** in-app playback with play/stop and seek.
