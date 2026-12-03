@@ -346,9 +346,9 @@ live. `ui/` stays thin, with a few `egui_kittest` snapshot tests of the list and
 | `sysinfo` | is Live running, and since when |
 | dev: `tempfile`, `proptest`, `insta`, `egui_kittest` | tests (X3, X5, X6) |
 
-**Licence note.** symphonia is MPL-2.0, which `deny.toml` does not allow yet. Milestone 4 needs either
+**Licence note.** symphonia is MPL-2.0, which `deny.toml` does not allow yet. Milestone 4 (player) needs either
 that licence added (a gate change for the user to approve) or a decoder with a permitted licence that
-still seeks reliably. Decide it when milestone 4 starts.
+still seeks reliably. Decide it when that milestone starts.
 
 ## 9. Testing focus
 
@@ -369,12 +369,13 @@ still seeks reliably. Decide it when milestone 4 starts.
 ## 10. Milestones (one PR each)
 
 1. **Skeleton and read-only list:** config, scan, legacy import, journal store, sortable/filterable list,
-   palette and font.
-2. **Timer:** state machine, persistence, heartbeat, crash recovery, header controls.
+   palette and font. Times shown are the imported ones.
+2. **Notes.**
 3. **Sets and bounces:** set picker and open, bounce patterns, reveal in Finder.
 4. **Player:** in-app playback with play/stop and seek.
 5. **Move between categories,** including the Ableton open-set check.
-6. **Notes.**
+6. **Timer:** state machine, persistence, heartbeat, crash recovery, header controls. It also adds the
+   "refused while the timer is active" rule to moves (5).
 
 ## 11. After the MVP
 
