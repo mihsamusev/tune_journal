@@ -1,0 +1,86 @@
+//! Layer 3: rendered images compared with the PNGs in `tests/snapshots/`. macOS only, so the
+//! references match what the app looks like on the Mac it runs on; CI (Linux) skips them. After a
+//! deliberate visual change: `UPDATE_SNAPSHOTS=1 cargo test`, then look at the new PNGs.
+
+use eframe::egui;
+use egui_kittest::SnapshotOptions;
+
+use super::*;
+use crate::testing::{UnreadableFolder, undated};
+
+/// Per-pixel colour tolerance and how many pixels may exceed it. Explicit, so a GPU or OS update
+/// that shifts anti-aliasing is tuned here in one place rather than by regenerating every image.
+fn snapshot(harness: &mut Harness<'_, App>, name: &str) {
+    let options = SnapshotOptions::new().threshold(0.6).max_failed_pixels(0);
+    harness.snapshot_options(name, &options);
+}
+
+fn rendering() -> HarnessBuilder<App> {
+    Harness::builder()
+        .wgpu()
+        .with_theme(egui::Theme::Dark)
+        .with_render_cursor(false)
+}
+
+#[test]
+fn list_without_selection() {
+    let mut harness = harness(rendering(), app_over(sample_scanner()));
+    snapshot(&mut harness, "list_without_selection");
+}
+
+#[test]
+fn list_sorted_by_time_with_a_project_selected() {
+    let mut harness = harness(rendering(), app_over(sample_scanner()));
+    harness.get_by_label("Time Spent").click();
+    harness.run();
+    harness.get_by_label("orc clouds").click();
+    harness.run();
+    snapshot(&mut harness, "list_sorted_by_time_with_a_project_selected");
+}
+
+/// Everything that needs attention: a copied project, an undated one and a scan problem banner.
+#[test]
+fn problems_are_shown_in_red() {
+    let scanner = FakeScanner::default();
+    scanner.0.borrow_mut().extend([
+        found(1, "summoner", Category::Released, DEC_3_2025_14_02),
+        found(
+            1,
+            "summoner copy",
+            Category::Released,
+            DEC_3_2025_14_02 - DAY,
+        ),
+        undated(4, "no sets saved yet Project", Category::Done),
+    ]);
+    let mut app = app_over(UnreadableFolder {
+        inner: scanner,
+        folder: "/vault/__in_progress".into(),
+    });
+    app.select("/vault/__released/summoner copy".into());
+    let mut harness = harness(rendering(), app);
+    snapshot(&mut harness, "problems_are_shown_in_red");
+}
+
+/// The note conflict: typed text kept, the problem in red, overwrite and reload offered.
+#[test]
+fn note_changed_in_another_editor() {
+    let notes = FakeNotes::default();
+    notes.put(SUMMONER, "drop needs a riser");
+    let mut app = app_with_notes(&notes);
+    app.select(SUMMONER.into());
+    app.edit_note("drop needs a riser\n- sidechain the pad".into());
+    notes.put(SUMMONER, "drop needs a riser, try white noise");
+    app.save_note_now();
+    let mut harness = harness(rendering(), app);
+    snapshot(&mut harness, "note_changed_in_another_editor");
+}
+
+/// The faint save status above the editor, while typing.
+#[test]
+fn note_being_typed_is_marked_unsaved() {
+    let mut app = app_with_notes(&FakeNotes::default());
+    app.select(SUMMONER.into());
+    app.edit_note("drop needs a riser".into());
+    let mut harness = harness(rendering(), app);
+    snapshot(&mut harness, "note_being_typed_is_marked_unsaved");
+}

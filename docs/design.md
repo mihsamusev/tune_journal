@@ -116,15 +116,15 @@ One window (egui/eframe). Left: the project list. Right: details of the selected
 ┌───────────────────────────────────────────────────────────────────────────────────────┐
 │ [All] [In progress 42] [Done 0] [Released 12]     filter: ____      ⟳   ● orc clouds 00:41 ❚❚ ■ │
 ├──────────────────────────────────────────────┬────────────────────────────────────────┤
-│ Name ▾          Category   Time   Last edited  Bounce │ orc clouds                 In progress │
-│ orc clouds      In prog.  12:40  03.12.26 14:02  v5   │ Time  12:40   [▶ Start] [❚❚] [■ Stop] │
+│ Name ▾      Category Time Spent Last edited Bounce    │ orc clouds                 In progress │
+│ orc clouds      In prog.  12:40  03.12.26 14:02  v5   │ Time Spent 12:40  [▶ Start] [❚❚] [■]  │
 │ last 2 neurons  In prog.  04:15  27.05.26 21:10  v4   │ Move to: [Done] [Released]            │
-│ summoner        Released  31:02  11.11.26 09:30  —    │ Sets:    orc clouds.als  03.12 [Open] │
-│ …                                                      │          orc clouds 2.als 01.12 [Open] │
+│ summoner        Released  31:02  11.11.26 09:30  —    │ Ableton Sets: orc clouds.als  [Open]  │
+│ …                                                      │               orc clouds 2.als [Open] │
 │                                                        │ Bounces: v5 orc clouds v5.mp3 [▶]      │
 │                                                        │ ■ ▶  ━━━━━━●──────────  1:12 / 3:40   │
 │                                                        │ Notes:  ┌──────────────────────────┐ │
-│ 54 projects · 312:10 total                             │         │ bass too loud in drop…   │ │
+│ Time Spent 312 h 10 min across 54 projects             │         │ bass too loud in drop…   │ │
 └──────────────────────────────────────────────┴────────────────────────────────────────┘
 ```
 
@@ -405,8 +405,8 @@ still seeks reliably. Decide it when that milestone starts.
    palette and font. Times shown are the imported ones.
 2. **Notes.**
 3. **Sets and bounces:** set picker and open, bounce patterns, a sortable Bounce column, and an Open
-   button per bounce (default app) until the player exists. (The detail pane's `Open Folder` button
-   came earlier, on its own.)
+   button per bounce (default app) until the player exists. (The Project Path row's Open button came
+   earlier, on its own.)
 4. **Player:** in-app playback with play/stop and seek.
 5. **Move between categories,** including the Ableton open-set check.
 6. **Timer:** state machine, persistence, heartbeat, crash recovery, header controls. It also adds the

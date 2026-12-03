@@ -93,13 +93,20 @@ fn table(ui: &mut egui::Ui, app: &mut App, view: &ListView) {
         .striped(true)
         .sense(Sense::click())
         .cell_layout(Layout::left_to_right(Align::Center))
-        // Every border can be dragged; the last column takes what is left of the width.
+        // Name takes what the others leave, so a narrow window shrinks names, not the columns after
+        // them; the other borders can be dragged. Name itself must not be resizable: egui_extras
+        // only recomputes a remainder column that is not, otherwise it keeps its old width.
         .resizable(true)
-        .column(Column::initial(300.0).at_least(120.0).clip(true))
+        .column(
+            Column::remainder()
+                .at_least(120.0)
+                .clip(true)
+                .resizable(false),
+        )
         .column(Column::initial(100.0).at_least(60.0).clip(true))
         .column(Column::initial(90.0).at_least(60.0).clip(true))
         .column(Column::initial(120.0).at_least(60.0).clip(true))
-        .column(Column::remainder().at_least(60.0).clip(true))
+        .column(Column::initial(70.0).at_least(50.0).clip(true))
         .header(ROW_HEIGHT, |mut header| {
             for (title, column) in columns {
                 header.col(|ui| {

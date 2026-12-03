@@ -72,7 +72,6 @@ impl Sum for Seconds {
     }
 }
 
-/// `hh:mm`, as `ableton-timer` printed it; hours grow past two digits.
 impl Seconds {
     /// Spelled out for sentences: "19 h 50 min". Hours are always shown, even when zero.
     pub fn hours_and_minutes(self) -> String {
@@ -81,6 +80,7 @@ impl Seconds {
     }
 }
 
+/// `hh:mm`, as `ableton-timer` printed it; hours grow past two digits.
 impl fmt::Display for Seconds {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let minutes = self.0 / 60;
