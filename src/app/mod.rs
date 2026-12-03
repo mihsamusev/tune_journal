@@ -4,7 +4,7 @@
 mod notes;
 mod view;
 
-pub use view::{DetailView, ListView, NoteView, NoteViewProblem, RowView, TabView};
+pub use view::{DetailView, ListView, NoteView, NoteViewProblem, RowView, SaveStatus, TabView};
 
 use std::path::PathBuf;
 

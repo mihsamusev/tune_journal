@@ -364,4 +364,14 @@ mod images {
         let mut harness = harness(rendering(), app);
         snapshot(&mut harness, "note_changed_in_another_editor");
     }
+
+    /// The faint save status above the editor, while typing.
+    #[test]
+    fn note_being_typed_is_marked_unsaved() {
+        let mut app = app_with_notes(&FakeNotes::default());
+        app.select(SUMMONER.into());
+        app.edit_note("drop needs a riser".into());
+        let mut harness = harness(rendering(), app);
+        snapshot(&mut harness, "note_being_typed_is_marked_unsaved");
+    }
 }

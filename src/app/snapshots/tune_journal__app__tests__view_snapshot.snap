@@ -90,6 +90,7 @@ ListView {
             note: NoteView {
                 text: "",
                 problem: None,
+                status: None,
             },
         },
     ),

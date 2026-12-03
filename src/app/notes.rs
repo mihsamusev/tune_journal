@@ -3,7 +3,7 @@
 
 use std::path::PathBuf;
 
-use super::{App, NoteView, NoteViewProblem, error_chain};
+use super::{App, NoteView, NoteViewProblem, SaveStatus, error_chain};
 use crate::domain::note::NoteDraft;
 
 /// The note open in the detail pane.
@@ -11,6 +11,8 @@ use crate::domain::note::NoteDraft;
 pub(super) struct OpenNote {
     pub(super) draft: NoteDraft,
     pub(super) problem: Option<NoteProblem>,
+    /// A save of this note has written the file since it was selected ("Saved" is shown).
+    pub(super) written: bool,
 }
 
 /// Why the note cannot simply be edited and saved.
@@ -44,10 +46,12 @@ impl App {
             Ok(text) => OpenNote {
                 draft: NoteDraft::opened(folder, text),
                 problem: None,
+                written: false,
             },
             Err(error) => OpenNote {
                 draft: NoteDraft::opened(folder, None),
                 problem: Some(NoteProblem::Unreadable(error_chain(&error))),
+                written: false,
             },
         });
     }
@@ -75,7 +79,12 @@ impl App {
             && note.problem != Some(NoteProblem::ChangedOnDisk)
         {
             let folder = note.draft.folder().to_owned();
+            let written = note.written;
             self.open_note(folder);
+            if let Some(note) = &mut self.note {
+                // Re-reading after a rescan is not a new selection: keep showing "Saved".
+                note.written = written;
+            }
         }
     }
 
@@ -149,6 +158,7 @@ impl App {
             Ok(true) => {
                 note.draft.mark_saved();
                 note.problem = None;
+                note.written = true;
             }
             Ok(false) => note.problem = Some(NoteProblem::ChangedOnDisk),
             Err(error) => {
@@ -203,9 +213,20 @@ impl App {
                 NoteViewProblem::SaveFailed(format!("{error}. Retrying."))
             }
         });
+        // A problem message says more than the status, so the status stays out of its way.
+        let status = if problem.is_some() {
+            None
+        } else if note.draft.is_unsaved() {
+            Some(SaveStatus::Unsaved)
+        } else if note.written {
+            Some(SaveStatus::Saved)
+        } else {
+            None
+        };
         NoteView {
             text: note.draft.text().to_owned(),
             problem,
+            status,
         }
     }
 }
@@ -215,7 +236,7 @@ mod tests {
     use jiff::tz::TimeZone;
 
     use super::*;
-    use crate::app::{Adapters, NoteView, NoteViewProblem};
+    use crate::app::{Adapters, NoteView, NoteViewProblem, SaveStatus};
     use crate::domain::category::Category;
     use crate::domain::journal::Journal;
     use crate::testing::{FakeClock, FakeNotes, FakeScanner, FakeStore, found, layout};
@@ -426,5 +447,32 @@ mod tests {
         f.app.edit_note("bass too loud".into());
         f.app.save_note_now();
         assert_eq!((f.note().problem, f.app.can_quit()), (None, true));
+    }
+
+    #[test]
+    fn status_shows_unsaved_while_typing_and_saved_once_written() {
+        let mut f = fixture();
+        assert_eq!(f.note().status, None, "nothing typed yet");
+        f.type_and_wait("bass fixed", 500);
+        assert_eq!(f.note().status, Some(SaveStatus::Unsaved));
+        f.clock.advance_millis(500);
+        f.app.tick();
+        assert_eq!(f.note().status, Some(SaveStatus::Saved));
+        f.app.refresh();
+        assert_eq!(
+            f.note().status,
+            Some(SaveStatus::Saved),
+            "kept across a rescan"
+        );
+        f.app.select(B.into());
+        assert_eq!(f.note().status, None, "another project");
+    }
+
+    #[test]
+    fn status_gives_way_to_a_problem_message() {
+        let mut f = fixture();
+        f.notes.fail_writes.set(true);
+        f.type_and_wait("bass fixed", 1000);
+        assert_eq!(f.note().status, None);
     }
 }

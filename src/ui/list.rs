@@ -182,7 +182,21 @@ fn detail(ui: &mut egui::Ui, app: &mut App, detail: Option<&DetailView>) {
 
 /// The note editor. Every change goes to the controller, which decides when to save.
 fn note(ui: &mut egui::Ui, app: &mut App, note: &NoteView) {
-    let label = ui.label(RichText::new("Notes").color(palette::TEXT_DIM));
+    let label = ui
+        .horizontal(|ui| {
+            let label = ui.label(RichText::new("Notes").color(palette::TEXT_DIM));
+            if let Some(status) = note.status {
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    ui.label(
+                        RichText::new(status.label())
+                            .color(palette::TEXT_DIM)
+                            .small(),
+                    );
+                });
+            }
+            label
+        })
+        .inner;
     if let Some(problem) = &note.problem {
         ui.add(Label::new(RichText::new(problem.message()).color(palette::ERROR)).wrap());
     }

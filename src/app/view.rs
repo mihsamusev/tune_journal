@@ -86,6 +86,27 @@ pub struct NoteView {
     pub text: String,
     /// Why the note is not saved, if it is not; the message to show.
     pub problem: Option<NoteViewProblem>,
+    /// Shown faintly next to the label; `None` before the first edit and while a problem is shown.
+    pub status: Option<SaveStatus>,
+}
+
+/// Whether the typed text is on disk yet.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SaveStatus {
+    /// Typed text is waiting for the pause before saving.
+    Unsaved,
+    /// The last edit has been written.
+    Saved,
+}
+
+impl SaveStatus {
+    /// The word shown.
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Unsaved => "Unsaved",
+            Self::Saved => "Saved",
+        }
+    }
 }
 
 impl NoteView {
