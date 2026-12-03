@@ -1,6 +1,6 @@
-//! Small icon buttons: play, pause, a blue folder and a generic set. The icons are drawn with egui
+//! Small icon buttons: play, pause, a blue folder and a Live set. The icons are drawn with egui
 //! shapes, so they need no font glyphs or image files, look the same on every machine, and copy no
-//! other app's artwork (they only resemble the folder and document icons people know).
+//! other app's artwork (they only resemble the folder and set file icons people know).
 
 use eframe::egui::{
     self, Color32, Painter, Pos2, Rect, Response, Role, Sense, Shape, Stroke, StrokeKind,
@@ -44,6 +44,21 @@ const FOLDER_BACK: Color32 = Color32::from_rgb(0x4a, 0x9c, 0xe0);
 /// Folder blue, front panel.
 const FOLDER_FRONT: Color32 = Color32::from_rgb(0x74, 0xbd, 0xf4);
 
+/// Set page, its edge and folded corner.
+const SET_PAGE: Color32 = Color32::from_rgb(0x16, 0x16, 0x16);
+const SET_EDGE: Color32 = Color32::from_rgb(0x6a, 0x6a, 0x6a);
+/// Clips on the set page: left and top edge (as parts of the page) and colour, in three tracks.
+const SET_CLIPS: [(f32, f32, Color32); 8] = [
+    (0.22, 0.48, Color32::from_rgb(0x1a, 0xa8, 0x96)),
+    (0.22, 0.58, Color32::from_rgb(0x1a, 0xa8, 0x96)),
+    (0.22, 0.78, Color32::from_rgb(0x2f, 0xe3, 0x9b)),
+    (0.48, 0.58, Color32::from_rgb(0xe8, 0x1a, 0xd8)),
+    (0.48, 0.68, Color32::from_rgb(0xf5, 0x8a, 0x95)),
+    (0.48, 0.78, Color32::from_rgb(0xf5, 0x8a, 0x95)),
+    (0.72, 0.68, Color32::from_rgb(0x7d, 0x5c, 0xe0)),
+    (0.72, 0.86, Color32::from_rgb(0xc3, 0xb2, 0xe8)),
+];
+
 /// A button the size of a text button's height, showing `icon`. Hovering says what it does.
 pub fn button(ui: &mut egui::Ui, icon: Icon) -> Response {
     let height = ui.spacing().interact_size.y;
@@ -58,7 +73,12 @@ pub fn button(ui: &mut egui::Ui, icon: Icon) -> Response {
             visuals.bg_stroke,
             StrokeKind::Inside,
         );
-        let side = height - 8.0;
+        // The set is a tall page with detail on it, so it gets more of the button than the others.
+        let side = if icon == Icon::Set {
+            height - 3.0
+        } else {
+            height - 8.0
+        };
         let area = Rect::from_center_size(rect.center(), vec2(side, side));
         paint(ui.painter(), area, icon, visuals.fg_stroke.color);
     }
@@ -94,22 +114,33 @@ fn paint(painter: &Painter, area: Rect, icon: Icon, ink: Color32) {
             painter.rect_filled(front, 1.5, FOLDER_FRONT);
         }
         Icon::Set => {
-            // A page with a folded corner and a few lanes on it: a document, not anyone's logo.
-            let stroke = Stroke::new(1.2, ink);
-            let page: Vec<Pos2> = vec![
-                at(0.15, 0.0),
-                at(0.6, 0.0),
-                at(0.85, 0.25),
-                at(0.85, 1.0),
-                at(0.15, 1.0),
+            // Like a Live set's document icon: a dark page, its corner folded over in grey, and
+            // coloured clips stepping down to the right as in an arrangement. Shapes only.
+            let page =
+                Rect::from_center_size(area.center(), vec2(area.height() * 0.76, area.height()));
+            let at = |x: f32, y: f32| {
+                pos2(
+                    page.left() + x * page.width(),
+                    page.top() + y * page.height(),
+                )
+            };
+            let outline: Vec<Pos2> = vec![
+                at(0.0, 0.0),
+                at(0.68, 0.0),
+                at(1.0, 0.24),
+                at(1.0, 1.0),
+                at(0.0, 1.0),
             ];
-            painter.add(Shape::closed_line(page, stroke));
-            painter.add(Shape::line(
-                vec![at(0.6, 0.0), at(0.6, 0.25), at(0.85, 0.25)],
-                stroke,
+            painter.add(Shape::convex_polygon(
+                outline,
+                SET_PAGE,
+                Stroke::new(1.0, SET_EDGE),
             ));
-            for (y, end) in [(0.5, 0.7), (0.65, 0.55), (0.8, 0.7)] {
-                painter.line_segment([at(0.3, y), at(end, y)], stroke);
+            let fold = vec![at(0.68, 0.0), at(1.0, 0.24), at(0.68, 0.24)];
+            painter.add(Shape::convex_polygon(fold, SET_EDGE, Stroke::NONE));
+            for (left, top, colour) in SET_CLIPS {
+                let clip = Rect::from_min_max(at(left, top), at(left + 0.22, top + 0.07));
+                painter.rect_filled(clip, 0.0, colour);
             }
         }
     }

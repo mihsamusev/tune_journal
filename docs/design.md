@@ -137,10 +137,12 @@ One window (egui/eframe). Left: the project list. Right: details of the selected
   header, so it remains visible while you browse. Start on another project while one runs: the running
   one is stopped first (its time is saved) and a toast says so.
 - **Icon buttons.** Actions next to files are small drawn icons, not words; hover text says what each
-  does. A blue folder opens the project folder in Finder ("Open in Finder"), a page with a folded
-  corner opens a set in Ableton ("Open in Ableton"), ▶ plays a bounce here ("Play") and a green ⏸
+  does. A blue folder opens the project folder in Finder ("Open in Finder"), a dark page with a
+  grey folded corner and coloured clips on it, like a Live set's file icon, opens a set in Ableton
+  ("Open in Ableton"), ▶ plays a bounce here ("Play") and a green ⏸
   pauses it ("Pause"). They are drawn with egui shapes: no font glyphs, no image files, and no other
-  app's artwork or icons read at runtime (they only resemble the familiar folder and document).
+  app's artwork or icons read at runtime (they only resemble the familiar folder and Live's set
+  file).
 - **Project Path.** The folder name, with the full path on hover, and the folder icon to look through
   it in Finder.
 - **Ableton Sets.** Newest first, each with the set icon.
