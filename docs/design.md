@@ -284,8 +284,11 @@ the user has not seen, and typed text is never dropped silently:
 
 ### 6.5 Single instance
 
-Two running copies would overwrite each other's journal. On start the app takes an exclusive lock on
-`tune_journal/lock`. If the lock is held, it shows "already running" and exits.
+Two running copies would overwrite each other's journal. Before reading anything, the app takes an
+exclusive OS file lock (`File::try_lock`, std) on `lock` next to the journal. If another copy holds it,
+the app shows "already running" on its error screen and touches no file. The OS releases the lock when
+the process ends, even on a crash, so there is no stale lock to clear. A `--config` copy elsewhere has
+its own journal and lock, so a trial run works beside the normal app.
 
 ## 7. Filesystem operations
 
@@ -364,7 +367,6 @@ live. `ui/` stays thin, with a few `egui_kittest` snapshot tests of the list and
 | `thiserror`, `anyhow` | typed library errors, binary errors (E2) |
 | `dirs` | Application Support path |
 | `open` | launch files with the default app |
-| `fs4` | lock file for single instance |
 | `rodio` (features `symphonia-mp3`, `symphonia-wav`) | in-app playback and seeking |
 | `sysinfo` | is Live running, and since when |
 | dev: `tempfile`, `proptest`, `insta`, `egui_kittest` | tests (X3, X5, X6) |

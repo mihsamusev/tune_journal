@@ -6,6 +6,7 @@ use crate::app::{Adapters, App, StartError};
 use crate::clock::SystemClock;
 use crate::desktop::SystemLauncher;
 use crate::store::config_file::{ConfigError, load_or_create};
+use crate::store::instance_lock::{InstanceLock, LockError};
 use crate::store::journal_file::JsonJournalStore;
 use crate::store::legacy::read_legacy;
 use crate::store::notes::FsNotes;
@@ -20,6 +21,8 @@ pub struct AppPaths {
     pub config: PathBuf,
     /// `journal.json`.
     pub journal: PathBuf,
+    /// The lock that keeps a second copy off this journal; next to it.
+    pub lock: PathBuf,
 }
 
 impl AppPaths {
@@ -47,10 +50,12 @@ impl AppPaths {
         let config =
             config_override.unwrap_or_else(|| data_dir.join(crate::APP_NAME).join("config.json"));
         let journal = config.with_file_name("journal.json");
+        let lock = config.with_file_name("lock");
         Self {
             home,
             config,
             journal,
+            lock,
         }
     }
 }
@@ -68,7 +73,9 @@ pub fn parse_args(mut args: impl Iterator<Item = String>) -> Result<Option<PathB
 }
 
 /// Loads the config, the journal (importing `ableton-timer` data on first run) and scans the vault.
-pub fn start(paths: &AppPaths) -> Result<App, StartupError> {
+pub fn start(paths: &AppPaths) -> Result<Started, StartupError> {
+    // First, so a second copy reads and writes nothing.
+    let lock = InstanceLock::acquire(&paths.lock)?;
     let config = load_or_create(&paths.config, &paths.home)?;
     let legacy_store = config.legacy_store;
     let adapters = Adapters {
@@ -81,7 +88,16 @@ pub fn start(paths: &AppPaths) -> Result<App, StartupError> {
     let app = App::start(config.layout, adapters, || {
         legacy_store.as_deref().map_or(Ok(None), read_legacy)
     })?;
-    Ok(app)
+    Ok(Started { app, lock })
+}
+
+/// A started app and the lock that keeps a second copy out: hold both while the app runs.
+#[derive(Debug)]
+pub struct Started {
+    /// The app.
+    pub app: App,
+    /// Released when dropped, or when the process ends.
+    pub lock: InstanceLock,
 }
 
 /// The app cannot start; shown on the error screen.
@@ -101,6 +117,9 @@ pub enum StartupError {
         /// The I/O error.
         source: std::io::Error,
     },
+    /// Another copy runs on this journal, or the lock cannot be taken.
+    #[error(transparent)]
+    Lock(#[from] LockError),
     /// The config is missing pieces or unreadable.
     #[error(transparent)]
     Config(#[from] ConfigError),
@@ -136,30 +155,54 @@ mod tests {
     }
 
     #[test]
-    fn journal_sits_next_to_the_config_wherever_it_is() {
+    fn journal_and_lock_sit_next_to_the_config_wherever_it_is() {
         let cases = [
             (
                 None,
                 "/data/tune_journal/config.json",
                 "/data/tune_journal/journal.json",
+                "/data/tune_journal/lock",
             ),
             (
                 Some("/trial/c.json"),
                 "/trial/c.json",
                 "/trial/journal.json",
+                "/trial/lock",
             ),
         ];
-        for (config_override, config, journal) in cases {
+        for (config_override, config, journal, lock) in cases {
             let paths = AppPaths::from_parts(
                 "/home".into(),
                 Path::new("/data"),
                 config_override.map(PathBuf::from),
             );
             assert_eq!(
-                (paths.config.as_path(), paths.journal.as_path()),
-                (Path::new(config), Path::new(journal)),
+                (
+                    paths.config.as_path(),
+                    paths.journal.as_path(),
+                    paths.lock.as_path()
+                ),
+                (Path::new(config), Path::new(journal), Path::new(lock)),
                 "{config_override:?}"
             );
         }
+    }
+
+    #[test]
+    #[expect(clippy::disallowed_methods, reason = "X3: listing a tempdir")]
+    fn a_second_copy_stops_before_touching_any_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let paths = AppPaths::from_parts(dir.path().to_owned(), &dir.path().join("data"), None);
+        let _running = InstanceLock::acquire(&paths.lock).unwrap();
+        let error = start(&paths).unwrap_err();
+        assert!(
+            matches!(error, StartupError::Lock(LockError::AlreadyRunning)),
+            "{error}"
+        );
+        let files: Vec<_> = std::fs::read_dir(paths.lock.parent().unwrap())
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name())
+            .collect();
+        assert_eq!(files, ["lock"], "the second copy wrote a file");
     }
 }
