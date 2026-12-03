@@ -76,7 +76,7 @@ pub fn start(paths: &AppPaths) -> Result<App, StartupError> {
         store: Box::new(JsonJournalStore::new(paths.journal.clone())),
         notes: Box::new(FsNotes),
         clock: Box::new(SystemClock),
-        launcher: Box::new(SystemLauncher),
+        launcher: Box::new(SystemLauncher::default()),
     };
     let app = App::start(config.layout, adapters, || {
         legacy_store.as_deref().map_or(Ok(None), read_legacy)
