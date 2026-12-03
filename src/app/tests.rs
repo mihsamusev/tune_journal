@@ -10,6 +10,7 @@ use crate::domain::journal::ProjectRecord;
 use crate::store::legacy::LegacyError;
 use crate::testing::{
     FakeLauncher, FakeScanner, FakeStore, UnreadableFolder, adapters, found, id, layout, undated,
+    with_files,
 };
 
 fn legacy(n: u128, path: &str, seconds: u64) -> Journal {
@@ -242,7 +243,11 @@ fn a_project_that_disappears_is_not_reselected_when_it_comes_back() {
 fn view_snapshot() {
     let scanner = FakeScanner::default();
     scanner.0.borrow_mut().extend([
-        found(1, "orc clouds Project", Category::InProgress, 1_764_770_520),
+        with_files(
+            found(1, "orc clouds Project", Category::InProgress, 1_764_770_520),
+            &[("orc clouds old.als", 1_700_000_000)],
+            &["orc clouds v5.mp3", "mixanite - orc clouds (wip v4).mp3"],
+        ),
         found(2, "summoner", Category::Released, 1_762_853_400),
         found(2, "summoner copy", Category::Released, 1_700_000_000),
         undated(3, "no date Project", Category::Done),
@@ -321,6 +326,6 @@ fn a_folder_that_cannot_be_opened_is_reported() {
     app.open_selected_folder();
     assert_eq!(
         app.view(&TimeZone::UTC).problems,
-        ["cannot open folder /vault/__done/b Project: open exited with exit status: 1"]
+        ["cannot open /vault/__done/b Project: open exited with exit status: 1"]
     );
 }

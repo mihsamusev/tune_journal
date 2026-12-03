@@ -34,7 +34,10 @@ pub fn show(ui: &mut egui::Ui, app: &mut App, view: &ListView) {
                 .fill(palette::DETAIL)
                 .inner_margin(Margin::same(12)),
         )
-        .show(ui, |ui| detail(ui, app, view.detail.as_ref()));
+        .show(ui, |ui| {
+            // Many sets and bounces must not push the notes off the window.
+            egui::ScrollArea::vertical().show(ui, |ui| detail(ui, app, view.detail.as_ref()));
+        });
     egui::CentralPanel::default_margins()
         .frame(
             Frame::new()
@@ -82,6 +85,7 @@ fn table(ui: &mut egui::Ui, app: &mut App, view: &ListView) {
         ("Category", SortColumn::Category),
         ("Time", SortColumn::TimeSpent),
         ("Last edited", SortColumn::LastEdited),
+        ("Bounce", SortColumn::LatestBounce),
     ];
     let mut clicked_header = None;
     let mut clicked_row = None;
@@ -93,6 +97,7 @@ fn table(ui: &mut egui::Ui, app: &mut App, view: &ListView) {
         .column(Column::exact(100.0))
         .column(Column::exact(70.0))
         .column(Column::exact(120.0))
+        .column(Column::exact(70.0))
         .header(ROW_HEIGHT, |mut header| {
             for (title, column) in columns {
                 header.col(|ui| {
@@ -144,6 +149,7 @@ fn cells(table_row: &mut egui_extras::TableRow<'_, '_>, row: &RowView) {
         row.category,
         row.time_spent.as_str(),
         row.last_edited.as_str(),
+        row.latest_bounce.as_str(),
     ] {
         table_row.col(|ui| {
             ui.add(Label::new(text).selectable(false));
@@ -156,7 +162,17 @@ fn detail(ui: &mut egui::Ui, app: &mut App, detail: Option<&DetailView>) {
         ui.label(RichText::new("Select a project").color(palette::TEXT_DIM));
         return;
     };
-    ui.heading(&detail.name);
+    ui.horizontal(|ui| {
+        ui.heading(&detail.name);
+        // With one set there is nothing to choose: open it from the header.
+        if let [only] = detail.sets.as_slice() {
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                if ui.button("Open in Ableton").clicked() {
+                    app.open_project_file(&only.file_name);
+                }
+            });
+        }
+    });
     ui.label(RichText::new(detail.category).color(palette::ACCENT));
     ui.add_space(8.0);
     egui::Grid::new("detail_fields")
@@ -189,7 +205,47 @@ fn detail(ui: &mut egui::Ui, app: &mut App, detail: Option<&DetailView>) {
         ui.add(Label::new(RichText::new(issue).color(palette::ERROR)).wrap());
     }
     ui.add_space(12.0);
+    let sets = detail
+        .sets
+        .iter()
+        .map(|set| (set.file_name.as_str(), set.modified.as_str()));
+    files(ui, app, "Sets", sets);
+    ui.add_space(8.0);
+    let bounces = detail
+        .bounces
+        .iter()
+        .map(|bounce| (bounce.file_name.as_str(), bounce.version.as_str()));
+    files(ui, app, "Bounces", bounces);
+    ui.add_space(12.0);
     note(ui, app, &detail.note);
+}
+
+/// A titled list of the project's files, each with what describes it (date or version) and an Open
+/// button that hands it to its default app.
+fn files<'a>(
+    ui: &mut egui::Ui,
+    app: &mut App,
+    title: &str,
+    files: impl ExactSizeIterator<Item = (&'a str, &'a str)>,
+) {
+    ui.label(RichText::new(title).color(palette::TEXT_DIM));
+    if files.len() == 0 {
+        ui.label(RichText::new("none").color(palette::TEXT_DIM).small());
+        return;
+    }
+    for (file_name, about) in files {
+        ui.horizontal(|ui| {
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                if ui.button("Open").clicked() {
+                    app.open_project_file(file_name);
+                }
+                ui.label(RichText::new(about).color(palette::TEXT_DIM));
+                ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+                    ui.add(Label::new(file_name).truncate());
+                });
+            });
+        });
+    }
 }
 
 /// The note editor. Every change goes to the controller, which decides when to save.

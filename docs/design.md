@@ -79,7 +79,7 @@ edited by hand in the MVP:
     "done": ["__done"],
     "released": ["__released"]
   },
-  "bounce_patterns": ["{name} v{version}.mp3"],
+  "bounce_patterns": ["{name} v{version}.mp3", "{name}_v{version}.mp3", "{name} (wip v{version}).mp3"],
   "legacy_store": "~/Library/Application Support/ableton-timer/store.json"
 }
 ```
@@ -91,6 +91,8 @@ edited by hand in the MVP:
   appears twice, each folder exists, each pattern parses. An invalid config shows an error screen that
   names the file and the problem. The app does not fall back silently.
 - `legacy_store` is optional; see 6.3.
+- `bounce_patterns` is optional: a config written before it existed gets the three defaults above. An
+  empty list finds no bounces.
 
 ### Bounce patterns
 
@@ -137,7 +139,9 @@ One window (egui/eframe). Left: the project list. Right: details of the selected
   look through its contents.
 - **Sets.** Newest first. If there is exactly one set, the detail header also gets an `Open in Ableton`
   button.
-- **Bounces.** All matching files, highest version first, each with a play button. See 5.2.
+- **Bounces.** All matching files, highest version first. Each has an **Open** button that hands it to
+  the default audio app; the in-app play button joins it with the player (5.2). Sets have the same
+  **Open** button (Ableton). Sets and bounces are only top-level files of the project folder.
 - **Move to.** One button per other category. Disabled, with a tooltip saying why, while the project's
   timer is active or one of its sets is open in Ableton (7.1).
 - **Notes.** A plain-text multi-line editor (Markdown rendering comes later, see 11). Saved after typing stops for 1 s, when the selection changes, and on
@@ -399,7 +403,8 @@ still seeks reliably. Decide it when that milestone starts.
 1. **Skeleton and read-only list:** config, scan, legacy import, journal store, sortable/filterable list,
    palette and font. Times shown are the imported ones.
 2. **Notes.**
-3. **Sets and bounces:** set picker and open, bounce patterns. (The detail pane's `Open Folder` button
+3. **Sets and bounces:** set picker and open, bounce patterns, a sortable Bounce column, and an Open
+   button per bounce (default app) until the player exists. (The detail pane's `Open Folder` button
    came earlier, on its own.)
 4. **Player:** in-app playback with play/stop and seek.
 5. **Move between categories,** including the Ableton open-set check.

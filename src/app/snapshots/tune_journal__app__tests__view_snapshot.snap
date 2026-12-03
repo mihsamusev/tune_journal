@@ -38,6 +38,7 @@ ListView {
             category: "In progress",
             time_spent: "12:40",
             last_edited: "03.12.25 14:02",
+            latest_bounce: "v5",
             issue: None,
             selected: true,
         },
@@ -47,6 +48,7 @@ ListView {
             category: "Released",
             time_spent: "01:00",
             last_edited: "11.11.25 09:30",
+            latest_bounce: "—",
             issue: Some(
                 "Same ID as /vault/__released/summoner copy: copied project? Delete .ableton-timer-id from one of them.",
             ),
@@ -58,6 +60,7 @@ ListView {
             category: "Released",
             time_spent: "01:00",
             last_edited: "14.11.23 22:13",
+            latest_bounce: "—",
             issue: Some(
                 "Same ID as /vault/__released/summoner: copied project? Delete .ableton-timer-id from one of them.",
             ),
@@ -69,6 +72,7 @@ ListView {
             category: "Done",
             time_spent: "00:00",
             last_edited: "—",
+            latest_bounce: "—",
             issue: None,
             selected: false,
         },
@@ -87,6 +91,26 @@ ListView {
             last_edited: "03.12.25 14:02",
             path: "/vault/__in_progress/orc clouds Project",
             issue: None,
+            sets: [
+                SetView {
+                    file_name: "orc clouds.als",
+                    modified: "03.12.25 14:02",
+                },
+                SetView {
+                    file_name: "orc clouds old.als",
+                    modified: "14.11.23 22:13",
+                },
+            ],
+            bounces: [
+                BounceView {
+                    version: "v5",
+                    file_name: "orc clouds v5.mp3",
+                },
+                BounceView {
+                    version: "v4",
+                    file_name: "mixanite - orc clouds (wip v4).mp3",
+                },
+            ],
             note: NoteView {
                 text: "",
                 problem: None,

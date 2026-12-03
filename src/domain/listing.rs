@@ -18,6 +18,8 @@ pub enum SortColumn {
     TimeSpent,
     /// Newest `.als` modification time.
     LastEdited,
+    /// Version of the latest bounce.
+    LatestBounce,
 }
 
 impl SortColumn {
@@ -25,7 +27,7 @@ impl SortColumn {
     const fn natural_direction(self) -> SortDirection {
         match self {
             Self::Name | Self::Category => SortDirection::Ascending,
-            Self::TimeSpent | Self::LastEdited => SortDirection::Descending,
+            Self::TimeSpent | Self::LastEdited | Self::LatestBounce => SortDirection::Descending,
         }
     }
 }
@@ -100,12 +102,18 @@ impl ListQuery {
             SortColumn::TimeSpent => a.time_spent.cmp(&b.time_spent),
             // A project with no date counts as oldest.
             SortColumn::LastEdited => a.last_edited.cmp(&b.last_edited),
+            // A project with no bounce counts as lowest.
+            SortColumn::LatestBounce => latest_version(a).cmp(&latest_version(b)),
         };
         match self.direction {
             SortDirection::Ascending => ordering,
             SortDirection::Descending => ordering.reverse(),
         }
     }
+}
+
+fn latest_version(project: &Project) -> Option<u32> {
+    project.latest_bounce().map(|bounce| bounce.version)
 }
 
 fn compare_names(a: &Project, b: &Project) -> Ordering {
@@ -145,11 +153,25 @@ impl Summary {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::domain::bounce::Bounce;
     use crate::domain::ids::ProjectId;
     use jiff::Timestamp;
 
     fn project(name: &str, category: Category, minutes: u64, edited: Option<i64>) -> Project {
+        let bounce = |version| Bounce {
+            file_name: format!("{name} v{version}.mp3"),
+            version,
+            modified: None,
+        };
+        let latest = match name {
+            "orc clouds" => Some(5),
+            "Summoner" => Some(2),
+            "last 2 neurons" => Some(12),
+            _ => None,
+        };
         Project {
+            sets: Vec::new(),
+            bounces: latest.map(bounce).into_iter().collect(),
             id: ProjectId::random(),
             name: name.to_owned(),
             path: name.into(),
@@ -198,6 +220,10 @@ mod tests {
             (
                 SortColumn::TimeSpent,
                 ["Summoner", "orc clouds", "last 2 neurons", "no sets"],
+            ),
+            (
+                SortColumn::LatestBounce,
+                ["last 2 neurons", "orc clouds", "Summoner", "no sets"],
             ),
         ];
         for (column, expected) in cases {

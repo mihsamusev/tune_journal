@@ -3,6 +3,8 @@
 //! resulting order and filtering are tested in `domain::listing` and `app`. No renderer: they run
 //! everywhere, CI included.
 
+use std::path::Path;
+
 use egui_kittest::kittest::Queryable;
 use egui_kittest::{Harness, HarnessBuilder};
 use jiff::tz::TimeZone;
@@ -14,7 +16,7 @@ use crate::domain::ids::Seconds;
 use crate::domain::journal::{Journal, ProjectRecord};
 use crate::domain::listing::{SortColumn, SortDirection};
 use crate::testing::{
-    FakeLauncher, FakeNotes, FakeScanner, FakeStore, adapters, found, id, layout,
+    FakeLauncher, FakeNotes, FakeScanner, FakeStore, adapters, found, id, layout, with_files,
 };
 use crate::vault::ProjectScanner;
 
@@ -36,11 +38,22 @@ fn imported(seconds: &[(u128, u64)]) -> Journal {
 fn sample_scanner() -> FakeScanner {
     let scanner = FakeScanner::default();
     scanner.0.borrow_mut().extend([
-        found(
-            1,
-            "orc clouds Project",
-            Category::InProgress,
-            DEC_3_2025_14_02,
+        with_files(
+            found(
+                1,
+                "orc clouds Project",
+                Category::InProgress,
+                DEC_3_2025_14_02,
+            ),
+            &[(
+                "orc clouds before drop rework.als",
+                DEC_3_2025_14_02 - 5 * DAY,
+            )],
+            &[
+                "mixanite - orc clouds (wip v3).mp3",
+                "mixanite - orc clouds (wip v4).mp3",
+                "mixanite - orc clouds v5.mp3",
+            ],
         ),
         found(
             2,
@@ -48,11 +61,15 @@ fn sample_scanner() -> FakeScanner {
             Category::InProgress,
             DEC_3_2025_14_02 - 9 * DAY,
         ),
-        found(
-            3,
-            "summoner",
-            Category::Released,
-            DEC_3_2025_14_02 - 22 * DAY,
+        with_files(
+            found(
+                3,
+                "summoner",
+                Category::Released,
+                DEC_3_2025_14_02 - 22 * DAY,
+            ),
+            &[],
+            &["summoner v1.mp3", "summoner_v2.mp3"],
         ),
     ]);
     scanner
@@ -115,6 +132,7 @@ fn each_column_header_sorts_by_its_own_column() {
         ("Category", (SortColumn::Category, Ascending)),
         ("Time", (SortColumn::TimeSpent, Descending)),
         ("Last edited ↓", (SortColumn::LastEdited, Ascending)),
+        ("Bounce", (SortColumn::LatestBounce, Descending)),
     ];
     for (label, expected) in cases {
         let mut harness = window();
@@ -260,6 +278,60 @@ fn open_folder_button_opens_the_selected_project() {
         *launcher.opened.borrow(),
         [std::path::PathBuf::from(SUMMONER)]
     );
+}
+
+/// The sample window with `project` selected and a recording launcher.
+fn window_launching(project: &str) -> (Harness<'static, App>, FakeLauncher) {
+    let launcher = FakeLauncher::default();
+    let mut app = start(Adapters {
+        launcher: Box::new(launcher.clone()),
+        ..adapters(sample_scanner(), FakeStore::default())
+    });
+    app.select(project.into());
+    (harness(Harness::builder(), app), launcher)
+}
+
+#[test]
+fn each_open_button_opens_its_own_file() {
+    const ORC: &str = "/vault/__in_progress/orc clouds Project";
+    // On screen: sets newest first, then bounces latest first.
+    let cases = [
+        (0, "orc clouds.als"),
+        (1, "orc clouds before drop rework.als"),
+        (2, "mixanite - orc clouds v5.mp3"),
+        (4, "mixanite - orc clouds (wip v3).mp3"),
+    ];
+    for (button, file) in cases {
+        let (mut harness, launcher) = window_launching(ORC);
+        harness
+            .query_all_by_label("Open")
+            .nth(button)
+            .unwrap()
+            .click();
+        harness.run();
+        assert_eq!(
+            *launcher.opened.borrow(),
+            [Path::new(ORC).join(file)],
+            "{file}"
+        );
+    }
+}
+
+#[test]
+fn a_project_with_one_set_opens_it_from_the_header() {
+    let (mut harness, launcher) = window_launching(SUMMONER);
+    harness.get_by_label("Open in Ableton").click();
+    harness.run();
+    assert_eq!(
+        *launcher.opened.borrow(),
+        [Path::new(SUMMONER).join("summoner.als")]
+    );
+}
+
+#[test]
+fn a_project_with_several_sets_has_no_header_button() {
+    let (harness, _launcher) = window_launching("/vault/__in_progress/orc clouds Project");
+    assert_eq!(harness.query_all_by_label("Open in Ableton").count(), 0);
 }
 
 #[test]

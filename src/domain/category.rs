@@ -4,6 +4,8 @@ use std::collections::HashSet;
 use std::fmt;
 use std::path::{Path, PathBuf};
 
+use super::bounce::{BouncePattern, default_patterns};
+
 /// A project's completion stage. For now categories differ only in which folders hold them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Category {
@@ -72,6 +74,7 @@ impl StageFolder {
 pub struct Layout {
     root: PathBuf,
     folders: Vec<(Category, Vec<StageFolder>)>,
+    bounce_patterns: Vec<BouncePattern>,
 }
 
 impl Layout {
@@ -101,7 +104,20 @@ impl Layout {
         Ok(Self {
             root,
             folders: parsed,
+            bounce_patterns: default_patterns(),
         })
+    }
+
+    /// Replaces the default bounce patterns (an empty list finds no bounces).
+    #[must_use]
+    pub fn with_bounce_patterns(mut self, patterns: Vec<BouncePattern>) -> Self {
+        self.bounce_patterns = patterns;
+        self
+    }
+
+    /// How bounce files are named, in order of preference.
+    pub fn bounce_patterns(&self) -> &[BouncePattern] {
+        &self.bounce_patterns
     }
 
     /// The vault root.

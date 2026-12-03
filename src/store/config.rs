@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 
 use serde::Deserialize;
 
+use crate::domain::bounce::{BouncePattern, PatternError};
 use crate::domain::category::{Category, Layout, LayoutError};
 
 /// Written on first run when no config exists.
@@ -16,6 +17,7 @@ pub(super) const DEFAULT_CONFIG: &str = r#"{
     "done": ["__done"],
     "released": ["__released"]
   },
+  "bounce_patterns": ["{name} v{version}.mp3", "{name}_v{version}.mp3", "{name} (wip v{version}).mp3"],
   "legacy_store": "~/Library/Application Support/ableton-timer/store.json"
 }
 "#;
@@ -31,7 +33,7 @@ pub struct Config {
     pub legacy_store: Option<PathBuf>,
 }
 
-/// Fields unknown to this build (e.g. `bounce_patterns`, added later) are ignored.
+/// Fields unknown to this build are ignored, so a newer config still opens.
 #[derive(Debug, Deserialize)]
 struct RawConfig {
     version: u32,
@@ -39,6 +41,9 @@ struct RawConfig {
     categories: RawCategories,
     #[serde(default)]
     legacy_store: Option<String>,
+    /// Missing in configs written before bounces were shown: the defaults apply.
+    #[serde(default)]
+    bounce_patterns: Option<Vec<String>>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -54,7 +59,7 @@ pub(super) fn parse_config(text: &str, home: &Path) -> Result<Config, ConfigPars
     if raw.version != VERSION {
         return Err(ConfigParseError::UnsupportedVersion(raw.version));
     }
-    let layout = Layout::new(
+    let mut layout = Layout::new(
         expand_home(&raw.vault_root, home),
         &[
             (Category::InProgress, raw.categories.in_progress),
@@ -62,6 +67,13 @@ pub(super) fn parse_config(text: &str, home: &Path) -> Result<Config, ConfigPars
             (Category::Released, raw.categories.released),
         ],
     )?;
+    if let Some(patterns) = raw.bounce_patterns {
+        let patterns = patterns
+            .iter()
+            .map(|text| BouncePattern::parse(text))
+            .collect::<Result<_, _>>()?;
+        layout = layout.with_bounce_patterns(patterns);
+    }
     Ok(Config {
         layout,
         legacy_store: raw.legacy_store.map(|path| expand_home(&path, home)),
@@ -90,11 +102,15 @@ pub enum ConfigParseError {
     /// The category mapping is unusable.
     #[error(transparent)]
     Layout(#[from] LayoutError),
+    /// A bounce pattern breaks the placeholder rules.
+    #[error(transparent)]
+    BouncePattern(#[from] PatternError),
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::domain::bounce::default_patterns;
 
     const HOME: &str = "/Users/me";
 
@@ -129,11 +145,42 @@ mod tests {
     }
 
     #[test]
-    fn legacy_store_is_optional_and_unknown_fields_are_ignored() {
-        let text = r#"{"version": 1, "vault_root": "/v", "bounce_patterns": [],
+    fn optional_fields_can_be_left_out_and_unknown_fields_are_ignored() {
+        let text = r#"{"version": 1, "vault_root": "/v", "added_later": true,
             "categories": {"in_progress": ["a"], "done": ["b"], "released": ["c"]}}"#;
         let config = parse_config(text, Path::new(HOME)).unwrap();
         assert_eq!(config.legacy_store, None);
+        assert_eq!(config.layout.bounce_patterns(), default_patterns());
+    }
+
+    #[test]
+    fn bounce_patterns_come_from_the_config_in_order() {
+        let text = DEFAULT_CONFIG.replace(
+            r#""bounce_patterns": ["{name} v{version}.mp3", "{name}_v{version}.mp3", "{name} (wip v{version}).mp3"]"#,
+            r#""bounce_patterns": ["master {version}.wav", "{name} v{version}.mp3"]"#,
+        );
+        let config = parse_config(&text, Path::new(HOME)).unwrap();
+        let patterns: Vec<_> = config
+            .layout
+            .bounce_patterns()
+            .iter()
+            .map(ToString::to_string)
+            .collect();
+        assert_eq!(patterns, ["master {version}.wav", "{name} v{version}.mp3"]);
+    }
+
+    #[test]
+    fn an_empty_pattern_list_finds_no_bounces() {
+        let text = r#"{"version": 1, "vault_root": "/v", "bounce_patterns": [],
+            "categories": {"in_progress": ["a"], "done": ["b"], "released": ["c"]}}"#;
+        let config = parse_config(text, Path::new(HOME)).unwrap();
+        assert_eq!(config.layout.bounce_patterns(), []);
+    }
+
+    #[test]
+    fn default_config_lists_the_default_patterns() {
+        let config = parse_config(DEFAULT_CONFIG, Path::new(HOME)).unwrap();
+        assert_eq!(config.layout.bounce_patterns(), default_patterns());
     }
 
     #[test]
@@ -147,6 +194,10 @@ mod tests {
             (
                 DEFAULT_CONFIG.replace("[\"__done\"]", "[]"),
                 "category \"done\" lists no folder",
+            ),
+            (
+                DEFAULT_CONFIG.replace("{name}_v{version}.mp3", "{name}.mp3"),
+                r#"bounce pattern "{name}.mp3": needs {version}"#,
             ),
         ];
         for (text, message) in cases {

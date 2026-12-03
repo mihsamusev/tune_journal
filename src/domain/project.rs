@@ -5,6 +5,7 @@ use std::path::PathBuf;
 
 use jiff::Timestamp;
 
+use super::bounce::Bounce;
 use super::category::Category;
 use super::ids::{ProjectId, Seconds};
 use super::journal::Journal;
@@ -20,8 +21,19 @@ pub struct ScannedProject {
     pub path: PathBuf,
     /// Category of the stage folder it was found in.
     pub category: Category,
-    /// Newest modification time among the folder's top-level `.als` files.
-    pub last_edited: Option<Timestamp>,
+    /// The folder's top-level `.als` files.
+    pub sets: Vec<SetFile>,
+    /// Its top-level files that follow a bounce pattern.
+    pub bounces: Vec<Bounce>,
+}
+
+/// An Ableton set (`.als`) at the top of a project folder.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SetFile {
+    /// The file name, inside the project folder.
+    pub file_name: String,
+    /// Its modification time, if known.
+    pub modified: Option<Timestamp>,
 }
 
 /// A project ready for display.
@@ -37,10 +49,21 @@ pub struct Project {
     pub category: Category,
     /// Newest `.als` modification time.
     pub last_edited: Option<Timestamp>,
+    /// Its sets, newest first (undated last).
+    pub sets: Vec<SetFile>,
+    /// Its bounces, newest first (see [`Bounce::newest_first`]).
+    pub bounces: Vec<Bounce>,
     /// Total time spent, from the journal.
     pub time_spent: Seconds,
     /// Something that needs the user's attention, if any.
     pub issue: Option<ProjectIssue>,
+}
+
+impl Project {
+    /// The highest-versioned bounce, if any.
+    pub fn latest_bounce(&self) -> Option<&Bounce> {
+        self.bounces.first()
+    }
 }
 
 /// A problem with a project the user has to fix on disk.
@@ -72,13 +95,23 @@ pub fn assemble(scanned: Vec<ScannedProject>, journal: &Journal) -> Vec<Project>
                 .map(|other| ProjectIssue::DuplicateId {
                     other: other.clone(),
                 });
+            let mut sets = project.sets;
+            sets.sort_by(|a, b| {
+                b.modified
+                    .cmp(&a.modified)
+                    .then_with(|| a.file_name.cmp(&b.file_name))
+            });
+            let mut bounces = project.bounces;
+            bounces.sort_by(Bounce::newest_first);
             Project {
                 id: project.id,
                 name: display_name(&project.folder_name).to_owned(),
                 time_spent: journal.time_spent(project.id),
                 path: project.path,
                 category: project.category,
-                last_edited: project.last_edited,
+                last_edited: sets.iter().filter_map(|set| set.modified).max(),
+                sets,
+                bounces,
                 issue,
             }
         })
@@ -108,7 +141,8 @@ mod tests {
             folder_name: folder.to_owned(),
             path: PathBuf::from("/vault/__wip").join(folder),
             category: Category::InProgress,
-            last_edited: None,
+            sets: Vec::new(),
+            bounces: Vec::new(),
         }
     }
 
@@ -165,5 +199,38 @@ mod tests {
                 None,
             ]
         );
+    }
+
+    #[test]
+    fn sets_and_bounces_are_ordered_newest_first_and_date_the_project() {
+        let at = |second| Some(Timestamp::from_second(second).unwrap());
+        let set = |name: &str, modified| SetFile {
+            file_name: name.to_owned(),
+            modified,
+        };
+        let bounce = |name: &str, version| Bounce {
+            file_name: name.to_owned(),
+            version,
+            modified: None,
+        };
+        let project = ScannedProject {
+            sets: vec![
+                set("old.als", at(100)),
+                set("undated.als", None),
+                set("new.als", at(300)),
+            ],
+            bounces: vec![
+                bounce("a v1.mp3", 1),
+                bounce("a v3.mp3", 3),
+                bounce("a v2.mp3", 2),
+            ],
+            ..scanned(1, "a Project")
+        };
+        let project = assemble(vec![project], &Journal::empty()).remove(0);
+        let sets: Vec<_> = project.sets.iter().map(|s| s.file_name.as_str()).collect();
+        let versions: Vec<_> = project.bounces.iter().map(|b| b.version).collect();
+        assert_eq!(sets, ["new.als", "old.als", "undated.als"]);
+        assert_eq!(versions, [3, 2, 1]);
+        assert_eq!(project.last_edited, at(300));
     }
 }
