@@ -94,3 +94,6 @@ impl eframe::App for ErrorWindow {
         });
     }
 }
+
+#[cfg(test)]
+mod tests;

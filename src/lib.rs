@@ -24,6 +24,8 @@ pub mod app;
 pub mod domain;
 pub mod startup;
 pub mod store;
+#[cfg(test)]
+mod testing;
 pub mod ui;
 pub mod vault;
 

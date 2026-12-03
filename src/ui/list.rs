@@ -56,9 +56,12 @@ fn toolbar(ui: &mut egui::Ui, app: &mut App, view: &ListView) {
             }
             let mut text = app.filter_text().to_owned();
             let edit = TextEdit::singleline(&mut text)
-                .hint_text("Filter by name")
+                .hint_text("name")
                 .desired_width(200.0);
-            if ui.add(edit).changed() {
+            // Right-to-left: the field is added first so its label lands to its left.
+            let field = ui.add(edit);
+            let label = ui.label("Filter");
+            if field.labelled_by(label.id).changed() {
                 app.set_filter_text(text);
             }
         });
