@@ -4,6 +4,7 @@ use std::time::Duration;
 
 use eframe::egui::{self, Align, Label, Layout, RichText, Slider, TextEdit};
 
+use super::icons::{self, Icon};
 use super::palette;
 use crate::app::{App, BounceView, ListView, NoteView, NoteViewProblem, PlayerView};
 
@@ -34,9 +35,9 @@ pub fn show(ui: &mut egui::Ui, app: &mut App, view: &ListView) {
         RichText::new(&detail.folder),
         Some(&detail.path),
         None,
-        &[("Open", "Open in Finder")],
+        Icon::Folder,
     );
-    if open.is_some() {
+    if open {
         app.open_selected_folder();
     }
     if let Some(issue) = &detail.issue {
@@ -48,7 +49,7 @@ pub fn show(ui: &mut egui::Ui, app: &mut App, view: &ListView) {
         .sets
         .iter()
         .map(|set| (set.file_name.as_str(), set.modified.as_str()));
-    files(ui, app, "Ableton Sets", "Open in Ableton", sets);
+    files(ui, app, "Ableton Sets", Icon::Set, sets);
     ui.add_space(8.0);
     bounces(ui, app, &detail.bounces);
     if let Some(player) = view
@@ -63,13 +64,13 @@ pub fn show(ui: &mut egui::Ui, app: &mut App, view: &ListView) {
     note(ui, app, &detail.note);
 }
 
-/// A titled list of the project's files, each with what describes it (date or version) and an Open
-/// button that hands it to its default app; `open_hint` says which, on hover.
+/// A titled list of the project's files, each with what describes it (a date) and an `open` icon
+/// button that hands it to its default app.
 fn files<'a>(
     ui: &mut egui::Ui,
     app: &mut App,
     title: &str,
-    open_hint: &str,
+    open: Icon,
     files: impl ExactSizeIterator<Item = (&'a str, &'a str)>,
 ) {
     ui.label(RichText::new(title).color(palette::TEXT_DIM));
@@ -78,20 +79,13 @@ fn files<'a>(
         return;
     }
     for (file_name, about) in files {
-        let row = file_row(
-            ui,
-            RichText::new(file_name),
-            None,
-            Some(about),
-            &[("Open", open_hint)],
-        );
-        if row.is_some() {
+        if file_row(ui, RichText::new(file_name), None, Some(about), open) {
             app.open_project_file(file_name);
         }
     }
 }
 
-/// The bounces, each with Open (default app) and Play/Stop (the player here).
+/// The bounces, each with Play/Pause. (To hand one to another app, open the project folder.)
 fn bounces(ui: &mut egui::Ui, app: &mut App, bounces: &[BounceView]) {
     ui.label(RichText::new("Bounces").color(palette::TEXT_DIM));
     if bounces.is_empty() {
@@ -99,28 +93,14 @@ fn bounces(ui: &mut egui::Ui, app: &mut App, bounces: &[BounceView]) {
         return;
     }
     for bounce in bounces {
-        let buttons = [
-            ("Open", "Open in Default Media App"),
-            play_button(bounce.playing),
-        ];
         let mut name = RichText::new(&bounce.file_name);
         if bounce.playing {
             name = name.color(palette::PLAYING);
         }
-        match file_row(ui, name, None, Some(&bounce.version), &buttons) {
-            Some(0) => app.open_project_file(&bounce.file_name),
-            Some(_) => app.play_or_stop_bounce(&bounce.file_name),
-            None => {}
+        let button = icons::play_or_pause(bounce.playing);
+        if file_row(ui, name, None, Some(&bounce.version), button) {
+            app.play_or_pause_bounce(&bounce.file_name);
         }
-    }
-}
-
-/// Play or Stop, with what it does on hover.
-pub fn play_button(playing: bool) -> (&'static str, &'static str) {
-    if playing {
-        ("Stop", "Stop playing")
-    } else {
-        ("Play", "Play in tune_journal")
     }
 }
 
@@ -151,24 +131,18 @@ fn player_bar(ui: &mut egui::Ui, app: &mut App, player: &PlayerView) {
     });
 }
 
-/// One line: `name` (truncated, in its own colour; on hover `name_hint`, or the full name), `about` dimmed, and
-/// `buttons` from the right edge inwards, each a label and what it does on hover. Returns which
-/// button was clicked.
+/// One line: `name` (truncated, in its own colour; on hover `name_hint`, or the full name), `about`
+/// dimmed, and the icon `button` at the right edge. Returns whether it was clicked.
 fn file_row(
     ui: &mut egui::Ui,
     name: RichText,
     name_hint: Option<&str>,
     about: Option<&str>,
-    buttons: &[(&str, &str)],
-) -> Option<usize> {
+    button: Icon,
+) -> bool {
     ui.horizontal(|ui| {
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            let mut clicked = None;
-            for (index, (label, hint)) in buttons.iter().enumerate() {
-                if ui.button(*label).on_hover_text(*hint).clicked() {
-                    clicked = Some(index);
-                }
-            }
+            let clicked = icons::button(ui, button).clicked();
             if let Some(about) = about {
                 ui.label(RichText::new(about).color(palette::TEXT_DIM));
             }

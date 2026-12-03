@@ -1,4 +1,4 @@
-//! The bounce player (design 5.2): one bounce at a time, Play/Stop keeping the position, seeking with
+//! The bounce player (design 5.2): one bounce at a time, Play/Pause keeping the position, seeking with
 //! the slider. The audio itself is the [`AudioPlayer`](crate::audio::AudioPlayer) adapter's.
 
 use std::path::PathBuf;
@@ -20,19 +20,19 @@ pub(super) struct Track {
     pub file_name: String,
     /// Its length, if the file tells.
     pub duration: Option<Duration>,
-    /// Playing, or stopped somewhere.
+    /// Playing, or paused somewhere.
     pub state: TrackState,
     /// The slider is being dragged to here; shown until it is let go.
     pub scrubbing: Option<Duration>,
 }
 
-/// Whether the track plays; a stopped one knows where Play continues.
+/// Whether the track plays; a paused one knows where Play continues.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum TrackState {
     /// The adapter is playing it and knows the position.
     Playing,
-    /// Stopped; Play continues from `at`.
-    Stopped {
+    /// Paused; Play continues from `at`.
+    Paused {
         /// Where Play continues.
         at: Duration,
     },
@@ -50,9 +50,9 @@ impl Track {
 }
 
 impl App {
-    /// The Play/Stop button next to a bounce of the selected project. Stops that bounce if it plays,
-    /// continues it where it stopped, or switches to it from the start.
-    pub fn play_or_stop_bounce(&mut self, file_name: &str) {
+    /// The Play/Pause button next to a bounce of the selected project. Pauses that bounce if it plays,
+    /// continues it where it paused, or switches to it from the start.
+    pub fn play_or_pause_bounce(&mut self, file_name: &str) {
         let Some(project) = self.selected_project() else {
             return;
         };
@@ -61,7 +61,7 @@ impl App {
             .as_ref()
             .is_some_and(|track| track.project == project.path && track.file_name == file_name);
         if is_track {
-            self.play_or_stop();
+            self.play_or_pause();
             return;
         }
         self.track = Some(Track {
@@ -70,26 +70,26 @@ impl App {
             project_name: project.name.clone(),
             file_name: file_name.to_owned(),
             duration: None,
-            state: TrackState::Stopped { at: Duration::ZERO },
+            state: TrackState::Paused { at: Duration::ZERO },
             scrubbing: None,
         });
         // Playing the new file stops the old one.
         self.start_playing(Duration::ZERO);
     }
 
-    /// The player bar's (and the header's) Play/Stop button.
-    pub fn play_or_stop(&mut self) {
+    /// The header's Play/Pause button.
+    pub fn play_or_pause(&mut self) {
         let Some(track) = &mut self.track else {
             return;
         };
         match track.state {
             TrackState::Playing => {
-                track.state = TrackState::Stopped {
+                track.state = TrackState::Paused {
                     at: self.player.position(),
                 };
                 self.player.stop();
             }
-            TrackState::Stopped { at } => self.start_playing(at),
+            TrackState::Paused { at } => self.start_playing(at),
         }
     }
 
@@ -110,7 +110,7 @@ impl App {
         let to = track.duration.map_or(to, |duration| to.min(duration));
         match track.state {
             TrackState::Playing => self.start_playing(to),
-            TrackState::Stopped { .. } => track.state = TrackState::Stopped { at: to },
+            TrackState::Paused { .. } => track.state = TrackState::Paused { at: to },
         }
     }
 
@@ -129,13 +129,13 @@ impl App {
             return;
         }
         if let Some(error) = self.player.take_error() {
-            track.state = TrackState::Stopped {
+            track.state = TrackState::Paused {
                 at: self.player.position(),
             };
             self.player.stop();
             self.problems.push(error_chain(&error));
         } else if self.player.finished() {
-            track.state = TrackState::Stopped { at: Duration::ZERO };
+            track.state = TrackState::Paused { at: Duration::ZERO };
         }
     }
 
@@ -155,16 +155,16 @@ impl App {
         }
     }
 
-    /// Where the slider is: being dragged, playing, or stopped.
+    /// Where the slider is: being dragged, playing, or paused.
     pub(super) fn track_position(&self, track: &Track) -> Duration {
         match (track.scrubbing, track.state) {
-            (Some(at), _) | (None, TrackState::Stopped { at }) => at,
+            (Some(at), _) | (None, TrackState::Paused { at }) => at,
             (None, TrackState::Playing) => self.player.position(),
         }
     }
 
     /// Plays the track from `from`. A failure (file renamed, not audio, no output device) leaves it
-    /// stopped there and is shown in the problem banner.
+    /// paused there and is shown in the problem banner.
     fn start_playing(&mut self, from: Duration) {
         let Some(track) = &mut self.track else {
             return;
@@ -175,7 +175,7 @@ impl App {
                 track.duration = duration;
             }
             Err(error) => {
-                track.state = TrackState::Stopped { at: from };
+                track.state = TrackState::Paused { at: from };
                 self.problems.push(error_chain(&error));
             }
         }
@@ -238,7 +238,7 @@ mod tests {
         app.view(&TimeZone::UTC).player.unwrap()
     }
 
-    /// Which bounces of the selected project show Stop.
+    /// Which bounces of the selected project show Pause.
     fn stop_buttons(app: &App) -> Vec<String> {
         let detail = app.view(&TimeZone::UTC).detail.unwrap();
         detail
@@ -252,7 +252,7 @@ mod tests {
     #[test]
     fn play_starts_the_bounce_from_the_beginning() {
         let (mut app, player) = app();
-        app.play_or_stop_bounce("a v2.mp3");
+        app.play_or_pause_bounce("a v2.mp3");
         assert_eq!(
             plays(&player),
             [(PathBuf::from(A).join("a v2.mp3"), secs(0))]
@@ -264,26 +264,26 @@ mod tests {
     }
 
     #[test]
-    fn stop_keeps_the_position_and_play_continues_from_it() {
+    fn pause_keeps_the_position_and_play_continues_from_it() {
         let (mut app, player) = app();
-        app.play_or_stop_bounce("a v2.mp3");
+        app.play_or_pause_bounce("a v2.mp3");
         player.position.set(secs(72));
-        app.play_or_stop_bounce("a v2.mp3");
+        app.play_or_pause_bounce("a v2.mp3");
         assert!(!player.playing.get());
         assert_eq!(stop_buttons(&app), Vec::<String>::new());
-        // The next frame must not mistake the stopped player for one that reached the end.
+        // The next frame must not mistake the paused player for one that reached the end.
         app.tick();
         assert_eq!(player_view(&app).time, "1:12 / 3:40");
-        app.play_or_stop_bounce("a v2.mp3");
+        app.play_or_pause_bounce("a v2.mp3");
         assert_eq!(plays(&player).last().unwrap().1, secs(72));
     }
 
     #[test]
     fn another_bounce_starts_from_the_beginning() {
         let (mut app, player) = app();
-        app.play_or_stop_bounce("a v2.mp3");
+        app.play_or_pause_bounce("a v2.mp3");
         player.position.set(secs(72));
-        app.play_or_stop_bounce("a v1.mp3");
+        app.play_or_pause_bounce("a v1.mp3");
         assert_eq!(
             plays(&player).last().unwrap(),
             &(PathBuf::from(A).join("a v1.mp3"), secs(0))
@@ -292,21 +292,21 @@ mod tests {
     }
 
     #[test]
-    fn seeking_while_stopped_moves_where_play_starts() {
+    fn seeking_while_paused_moves_where_play_starts() {
         let (mut app, player) = app();
-        app.play_or_stop_bounce("a v2.mp3");
-        app.play_or_stop();
+        app.play_or_pause_bounce("a v2.mp3");
+        app.play_or_pause();
         app.seek(secs(100));
-        assert_eq!(plays(&player).len(), 1, "a stopped player stays stopped");
+        assert_eq!(plays(&player).len(), 1, "a paused player stays paused");
         assert_eq!(player_view(&app).time, "1:40 / 3:40");
-        app.play_or_stop();
+        app.play_or_pause();
         assert_eq!(plays(&player).last().unwrap().1, secs(100));
     }
 
     #[test]
     fn seeking_while_playing_continues_from_there_within_the_file() {
         let (mut app, player) = app();
-        app.play_or_stop_bounce("a v2.mp3");
+        app.play_or_pause_bounce("a v2.mp3");
         app.seek(secs(100));
         app.seek(secs(999));
         let starts: Vec<_> = plays(&player).into_iter().map(|(_, from)| from).collect();
@@ -316,7 +316,7 @@ mod tests {
     #[test]
     fn dragging_the_slider_shows_the_position_and_moves_playback_when_let_go() {
         let (mut app, player) = app();
-        app.play_or_stop_bounce("a v2.mp3");
+        app.play_or_pause_bounce("a v2.mp3");
         player.position.set(secs(5));
         app.scrub(secs(150));
         assert_eq!(player_view(&app).time, "2:30 / 3:40");
@@ -330,27 +330,27 @@ mod tests {
     #[test]
     fn a_bounce_that_ends_stops_and_plays_again_from_the_start() {
         let (mut app, player) = app();
-        app.play_or_stop_bounce("a v2.mp3");
+        app.play_or_pause_bounce("a v2.mp3");
         player.position.set(secs(220));
         player.finished.set(true);
         app.tick();
         let view = player_view(&app);
         assert!(!view.playing, "{view:?}");
         assert_eq!(view.time, "0:00 / 3:40");
-        app.play_or_stop();
+        app.play_or_pause();
         assert_eq!(plays(&player).last().unwrap().1, secs(0));
     }
 
     #[test]
     fn it_keeps_playing_in_another_project_and_stops_from_the_header() {
         let (mut app, player) = app();
-        app.play_or_stop_bounce("a v2.mp3");
+        app.play_or_pause_bounce("a v2.mp3");
         app.select(B.into());
         let view = player_view(&app);
         assert!(view.playing && !view.in_selected_project, "{view:?}");
         assert_eq!(view.project_name, "a");
         assert_eq!(stop_buttons(&app), Vec::<String>::new());
-        app.play_or_stop();
+        app.play_or_pause();
         assert!(!player_view(&app).playing);
         assert!(!player.playing.get());
     }
@@ -358,7 +358,7 @@ mod tests {
     #[test]
     fn the_player_follows_its_project_into_a_renamed_folder() {
         let (mut app, player, vault) = app_and_vault();
-        app.play_or_stop_bounce("a v2.mp3");
+        app.play_or_pause_bounce("a v2.mp3");
         let renamed = with_files(
             found(1, "nebula Project", Category::InProgress, 0),
             &[],
@@ -370,8 +370,8 @@ mod tests {
         let view = player_view(&app);
         assert!(view.in_selected_project, "{view:?}");
         assert_eq!(view.project_name, "nebula");
-        app.play_or_stop();
-        app.play_or_stop();
+        app.play_or_pause();
+        app.play_or_pause();
         let renamed_folder = PathBuf::from("/vault/__in_progress/nebula Project");
         assert_eq!(
             plays(&player).last().unwrap().0,
@@ -380,9 +380,9 @@ mod tests {
     }
 
     #[test]
-    fn a_lost_output_device_stops_where_it_was_and_says_so() {
+    fn a_lost_output_device_pauses_where_it_was_and_says_so() {
         let (mut app, player) = app();
-        app.play_or_stop_bounce("a v2.mp3");
+        app.play_or_pause_bounce("a v2.mp3");
         player.position.set(secs(72));
         player.lose_device.set(true);
         app.tick();
@@ -396,15 +396,15 @@ mod tests {
             "{:?}",
             view.problems
         );
-        app.play_or_stop();
+        app.play_or_pause();
         assert_eq!(plays(&player).last().unwrap().1, secs(72));
     }
 
     #[test]
-    fn a_bounce_that_cannot_play_is_reported_and_left_stopped() {
+    fn a_bounce_that_cannot_play_is_reported_and_left_paused() {
         let (mut app, player) = app();
         player.fail.set(true);
-        app.play_or_stop_bounce("a v2.mp3");
+        app.play_or_pause_bounce("a v2.mp3");
         let view = app.view(&TimeZone::UTC);
         assert!(!view.player.unwrap().playing);
         assert_eq!(view.problems.len(), 1);
@@ -420,8 +420,8 @@ mod tests {
             (None, secs(9), "0:09"),
         ] {
             player.duration.set(length);
-            app.play_or_stop_bounce("a v1.mp3");
-            app.play_or_stop_bounce("a v2.mp3");
+            app.play_or_pause_bounce("a v1.mp3");
+            app.play_or_pause_bounce("a v2.mp3");
             player.position.set(position);
             assert_eq!(player_view(&app).time, time);
         }

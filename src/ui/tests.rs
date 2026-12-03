@@ -277,44 +277,47 @@ fn window_launching(project: &str) -> (Harness<'static, App>, FakeLauncher) {
 #[test]
 fn each_open_button_opens_its_own_file() {
     let orc = Path::new("/vault/__in_progress/orc clouds Project");
-    // On screen: the project folder, then sets newest first, then bounces latest first.
+    // On screen: the project folder, then sets newest first. Bounces have only Play.
     let cases = [
-        (0, orc.to_owned()),
-        (1, orc.join("orc clouds.als")),
-        (2, orc.join("orc clouds before drop rework.als")),
-        (3, orc.join("mixanite - orc clouds v5.mp3")),
-        (5, orc.join("mixanite - orc clouds (wip v3).mp3")),
+        ("Open in Finder", 0, orc.to_owned()),
+        ("Open in Ableton", 0, orc.join("orc clouds.als")),
+        (
+            "Open in Ableton",
+            1,
+            orc.join("orc clouds before drop rework.als"),
+        ),
     ];
-    for (button, expected) in cases {
+    let (harness, _launcher) = window_launching(&orc.to_string_lossy());
+    let openers = ["Open in Finder", "Open in Ableton"]
+        .map(|button| harness.query_all_by_label(button).count());
+    assert_eq!(openers, [1, 2], "one folder, two sets");
+    for (button, nth, expected) in cases {
         let (mut harness, launcher) = window_launching(&orc.to_string_lossy());
-        harness
-            .query_all_by_label("Open")
-            .nth(button)
-            .unwrap()
-            .click();
+        harness.query_all_by_label(button).nth(nth).unwrap().click();
         harness.run();
         assert_eq!(
             *launcher.opened.borrow(),
             std::slice::from_ref(&expected),
-            "{expected:?}"
+            "{button} #{nth}"
         );
     }
 }
 
 #[test]
-fn hovering_says_what_each_open_button_does_and_shows_the_full_path() {
+fn hovering_says_what_each_icon_does_and_the_folder_shows_its_full_path() {
     const ORC: &str = "/vault/__in_progress/orc clouds Project";
     let cases = [
-        ("Open", 0, "Open in Finder"),
-        ("Open", 1, "Open in Ableton"),
-        ("Open", 3, "Open in Default Media App"),
-        ("orc clouds Project", 0, ORC),
+        ("Open in Finder", "Open in Finder"),
+        ("Open in Ableton", "Open in Ableton"),
+        ("Play", "Play"),
+        ("orc clouds Project", ORC),
     ];
-    for (label, nth, hint) in cases {
+    for (label, hint) in cases {
         let (mut harness, _launcher) = window_launching(ORC);
+        let before = harness.query_all_by_label(hint).count();
         let target = harness
             .query_all_by_label(label)
-            .nth(nth)
+            .next()
             .unwrap()
             .rect()
             .center();
@@ -325,8 +328,8 @@ fn hovering_says_what_each_open_button_does_and_shows_the_full_path() {
         }
         assert_eq!(
             harness.query_all_by_label(hint).count(),
-            1,
-            "{label} #{nth}"
+            before + 1,
+            "{label}"
         );
     }
 }

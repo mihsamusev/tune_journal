@@ -28,17 +28,17 @@ fn starts(player: &FakePlayer) -> Vec<(PathBuf, Duration)> {
 }
 
 #[test]
-fn play_next_to_a_bounce_plays_it_and_turns_into_stop() {
+fn play_next_to_a_bounce_plays_it_and_turns_into_pause() {
     let (mut harness, player) = window_playing();
     // Bounces are listed latest first: v5 is the first Play.
     harness.query_all_by_label("Play").next().unwrap().click();
     harness.run();
     assert_eq!(starts(&player), [(Path::new(ORC).join(V5), Duration::ZERO)]);
-    // One Stop next to the bounce, one in the header.
-    assert_eq!(harness.query_all_by_label("Stop").count(), 2);
+    // One Pause next to the bounce, one in the header.
+    assert_eq!(harness.query_all_by_label("Pause").count(), 2);
     // The time is in the header and in the bar under the bounces.
     assert_eq!(harness.query_all_by_label("0:00 / 3:40").count(), 2);
-    harness.query_all_by_label("Stop").next().unwrap().click();
+    harness.query_all_by_label("Pause").next().unwrap().click();
     harness.run();
     assert!(!harness.state().is_playing());
 }
@@ -69,7 +69,7 @@ fn dragging_the_slider_seeks_once_where_it_is_let_go() {
 }
 
 #[test]
-fn the_header_shows_what_plays_from_another_project_and_stops_it() {
+fn the_header_shows_what_plays_from_another_project_and_pauses_it() {
     let (mut harness, _player) = window_playing();
     harness.query_all_by_label("Play").next().unwrap().click();
     harness.run();
@@ -88,7 +88,7 @@ fn the_header_shows_what_plays_from_another_project_and_stops_it() {
         .filter(|node| node.rect().top() < 40.0)
         .count();
     assert_eq!(in_header, 1);
-    harness.get_by_label("Stop").click();
+    harness.get_by_label("Pause").click();
     harness.run();
     assert!(!harness.state().is_playing());
 }

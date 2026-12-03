@@ -40,7 +40,7 @@ pub struct PlayerView {
     pub file_name: String,
     /// The project it belongs to.
     pub project_name: String,
-    /// Whether it plays (the button then reads Stop).
+    /// Whether it plays (the button then shows Pause).
     pub playing: bool,
     /// `elapsed / length`, e.g. "1:12 / 3:40"; the length is left out when the file does not tell.
     pub time: String,
@@ -112,7 +112,7 @@ pub struct DetailView {
 /// A set in the detail pane.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SetView {
-    /// File name inside the project folder; what Open opens.
+    /// File name inside the project folder; what its icon opens in Ableton.
     pub file_name: String,
     /// Last modified, local time.
     pub modified: String,
@@ -123,9 +123,9 @@ pub struct SetView {
 pub struct BounceView {
     /// Its version, e.g. "v5".
     pub version: String,
-    /// File name inside the project folder; what Open opens.
+    /// File name inside the project folder; what Play plays.
     pub file_name: String,
-    /// It is the bounce playing now (its button reads Stop).
+    /// It is the bounce playing now (its button shows Pause).
     pub playing: bool,
 }
 

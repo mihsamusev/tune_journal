@@ -97,7 +97,7 @@ fn bounce_playing() {
         ..adapters(sample_scanner(), FakeStore::default())
     });
     app.select("/vault/__in_progress/orc clouds Project".into());
-    app.play_or_stop_bounce("mixanite - orc clouds v5.mp3");
+    app.play_or_pause_bounce("mixanite - orc clouds v5.mp3");
     player.position.set(std::time::Duration::from_secs(72));
     let mut harness = harness(rendering(), app);
     snapshot(&mut harness, "bounce_playing");

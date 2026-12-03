@@ -114,15 +114,15 @@ One window (egui/eframe). Left: the project list. Right: details of the selected
 
 ```
 ┌───────────────────────────────────────────────────────────────────────────────────────┐
-│ [All] [In progress 42] [Done 0] [Released 12]     filter: ____      ⟳   ● orc clouds 00:41 ❚❚ ■ │
+│ [All] [In progress 42] [Done 0] [Released 12] ⏸ orc clouds 1:12  ____ ⟳ ● orc clouds 00:41 ❚❚ ■ │
 ├──────────────────────────────────────────────┬────────────────────────────────────────┤
 │ Name ▾      Category Time Spent Last edited Bounce    │ orc clouds                 In progress │
 │ orc clouds      In prog.  12:40  03.12.26 14:02  v5   │ Time Spent 12:40  [▶ Start] [❚❚] [■]  │
 │ last 2 neurons  In prog.  04:15  27.05.26 21:10  v4   │ Move to: [Done] [Released]            │
-│ summoner        Released  31:02  11.11.26 09:30  —    │ Ableton Sets: orc clouds.als  [Open]  │
-│ …                                                      │               orc clouds 2.als [Open] │
+│ summoner        Released  31:02  11.11.26 09:30  —    │ Ableton Sets: orc clouds.als  [set]   │
+│ …                                                      │               orc clouds 2.als [set]  │
 │                                                        │ Bounces: v5 orc clouds v5.mp3 [▶]      │
-│                                                        │ ■ ▶  ━━━━━━●──────────  1:12 / 3:40   │
+│                                                        │ Player  ━━━━━━●──────────  1:12 / 3:40│
 │                                                        │ Notes:  ┌──────────────────────────┐ │
 │ Time Spent 312 h 10 min across 54 projects             │         │ bass too loud in drop…   │ │
 └──────────────────────────────────────────────┴────────────────────────────────────────┘
@@ -136,14 +136,19 @@ One window (egui/eframe). Left: the project list. Right: details of the selected
 - **Timer.** At most one timer is active, app-wide. Its project, elapsed total and controls stay in the
   header, so it remains visible while you browse. Start on another project while one runs: the running
   one is stopped first (its time is saved) and a toast says so.
-- **Open buttons.** Every Open button reads just "Open"; its hover text says what happens ("Open in
-  Finder", "Open in Ableton", "Open in Default Media App").
-- **Project Path.** The folder name, with the full path on hover, and Open to look through it in Finder.
-- **Ableton Sets.** Newest first, each with Open.
-- **Bounces.** All matching files, highest version first. Each has **Play** (the player here, 5.2; it
-  reads **Stop** while that bounce plays, and the bounce turns green) and **Open** (the default audio
-  app). Sets have the same **Open** button (Ableton). Sets and bounces are only top-level files of the
-  project folder.
+- **Icon buttons.** Actions next to files are small drawn icons, not words; hover text says what each
+  does. A blue folder opens the project folder in Finder ("Open in Finder"), a dark page with a
+  grey folded corner and coloured clips on it, like a Live set's file icon, opens a set in Ableton
+  ("Open in Ableton"), ▶ plays a bounce here ("Play") and a green ⏸
+  pauses it ("Pause"). They are drawn with egui shapes: no font glyphs, no image files, and no other
+  app's artwork or icons read at runtime (they only resemble the familiar folder and Live's set
+  file).
+- **Project Path.** The folder name, with the full path on hover, and the folder icon to look through
+  it in Finder.
+- **Ableton Sets.** Newest first, each with the set icon.
+- **Bounces.** All matching files, highest version first, each with ▶ (the player here, 5.2; ⏸ while
+  that bounce plays, and the bounce turns green). No Open: to hand a bounce to another app, open the
+  project folder. Sets and bounces are only top-level files of the project folder.
 - **Move to.** One button per other category. Disabled, with a tooltip saying why, while the project's
   timer is active or one of its sets is open in Ableton (7.1).
 - **Notes.** A plain-text multi-line editor (Markdown rendering comes later, see 11). Saved after typing stops for 1 s, when the selection changes, and on
@@ -160,7 +165,7 @@ renames and new projects made in Finder or Ableton without a file watcher.
 
 One bounce plays at a time, through the OS default output device, inside the app (`rodio`).
 
-- **Play / Stop.** Play starts from the slider position. Stop halts playback and keeps the position,
+- **Play / Pause.** Play starts from the slider position. Pause halts playback and keeps the position,
   so Play continues from there. Pressing Play on another bounce switches to it from 0:00. A bounce
   that plays to its end stops, and the next Play starts it over.
 - **Position slider.** Shows `elapsed / length` (`m:ss`, `h:mm:ss` from an hour). Dragging moves the
@@ -169,7 +174,7 @@ One bounce plays at a time, through the OS default output device, inside the app
   known length there is only the time, no slider.
 - **Where it lives.** The player bar ("Player": slider and time) is in the detail pane, under the
   bounces of the project it plays from. It keeps playing when you select another project, and the
-  header shows what plays (project name in green, time, Play/Stop), like the timer.
+  header shows what plays (project name in green, time, ▶/⏸), like the timer.
 - Playback runs on rodio's own audio thread. The UI redraws about 30 times a second while playing. A
   file that cannot be opened or decoded, or no output device, is a banner naming the file; it never
   panics. The output device opens on the first Play, not at startup. If it fails while playing
@@ -418,9 +423,10 @@ live. `ui/` stays thin, with a few `egui_kittest` snapshot tests of the list and
    palette and font. Times shown are the imported ones.
 2. **Notes.**
 3. **Sets and bounces:** set picker and open, bounce patterns, a sortable Bounce column, and an Open
-   button per bounce (default app); it stays next to Play once the player exists. (The Project Path row's Open button came
+   button per bounce (default app); the player kept it next to Play, and it went when icons replaced the
+   words. (The Project Path row's Open button came
    earlier, on its own.)
-4. **Player:** in-app playback with play/stop and seek.
+4. **Player:** in-app playback with play/pause and seek.
 5. **Move between categories,** including the Ableton open-set check.
 6. **Timer:** state machine, persistence, heartbeat, crash recovery, header controls. It also adds the
    "refused while the timer is active" rule to moves (5).

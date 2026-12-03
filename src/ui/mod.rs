@@ -2,6 +2,7 @@
 //! behaviour lives in [`crate::app`].
 
 mod detail;
+mod icons;
 mod list;
 mod palette;
 
