@@ -64,22 +64,51 @@ struct Window {
 
 impl eframe::App for Window {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
-        // Rescan when the window comes back to the front: picks up changes made in Finder or Live.
-        let focused = ui.ctx().input(|input| input.focused);
-        if gained_focus(self.was_focused, focused) {
-            self.app.refresh();
-        }
+        let (focused, close_requested) = ui
+            .ctx()
+            .input(|input| (input.focused, input.viewport().close_requested()));
+        let cancel_close = window_events(&mut self.app, self.was_focused, focused, close_requested);
         self.was_focused = focused;
+        if cancel_close {
+            // The note's problem is on screen; quitting now would drop the typed text.
+            ui.ctx()
+                .send_viewport_cmd(egui::ViewportCommand::CancelClose);
+        }
+        if self.app.note_unsaved() {
+            // egui only redraws on input; wake up to save once typing has paused.
+            ui.ctx()
+                .request_repaint_after(std::time::Duration::from_millis(250));
+        }
 
         let view = self.app.view(&self.time_zone);
         list::show(ui, &mut self.app, &view);
     }
+
+    /// Last chance to save if the app ends without a close request the frame loop saw.
+    fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
+        self.app.save_note_now();
+    }
 }
 
-/// True only on the frame the window comes to the front, so the vault is rescanned once per focus,
-/// not on every frame while focused.
-fn gained_focus(was_focused: bool, focused: bool) -> bool {
-    focused && !was_focused
+/// What a frame does with focus changes and a close request, kept out of egui so it is tested.
+/// Returns whether the close must be cancelled.
+///
+/// - Coming to the front rescans once (changes made in Finder or Live), not on every focused frame.
+/// - Leaving for Live or Finder is a natural pause: the note saves without waiting.
+/// - Closing saves the note; it is cancelled if the note still holds unsaved text.
+fn window_events(app: &mut App, was_focused: bool, focused: bool, close_requested: bool) -> bool {
+    if focused && !was_focused {
+        app.refresh();
+    }
+    if was_focused && !focused {
+        app.save_note_now();
+    }
+    app.tick();
+    if close_requested {
+        app.save_note_now();
+        return !app.can_quit();
+    }
+    false
 }
 
 #[derive(Debug)]

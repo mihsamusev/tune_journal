@@ -1,16 +1,20 @@
 //! Test fixtures shared by the controller and UI tests: fake adapters and a sample vault.
 
 use std::cell::{Cell, RefCell};
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
-use jiff::Timestamp;
+use jiff::{SignedDuration, Timestamp};
 
+use crate::app::Adapters;
+use crate::clock::Clock;
 use crate::domain::category::{Category, Layout};
 use crate::domain::ids::ProjectId;
 use crate::domain::journal::Journal;
 use crate::domain::project::ScannedProject;
 use crate::store::journal_file::{JournalStore, StoreError};
+use crate::store::notes::{NOTE_FILE, NoteError, NoteStore};
 use crate::vault::{ProjectScanner, Scan, ScanProblem};
 
 pub fn id(n: u128) -> ProjectId {
@@ -114,5 +118,99 @@ impl JournalStore for FakeStore {
         *self.saved.borrow_mut() = Some(journal.clone());
         *self.saves.borrow_mut() += 1;
         Ok(())
+    }
+}
+
+/// Notes in memory, keyed by project folder. Reads and writes can be made to fail.
+#[derive(Clone, Default)]
+pub struct FakeNotes {
+    pub files: Rc<RefCell<BTreeMap<PathBuf, String>>>,
+    pub writes: Rc<Cell<usize>>,
+    pub fail_reads: Rc<Cell<bool>>,
+    pub fail_writes: Rc<Cell<bool>>,
+    /// Folders that no longer exist: reads find no note, writes fail (like `FsNotes`).
+    pub gone: Rc<RefCell<Vec<PathBuf>>>,
+}
+
+impl FakeNotes {
+    /// The note of `folder` as a file, as another editor would leave it.
+    pub fn put(&self, folder: &str, text: &str) {
+        self.files
+            .borrow_mut()
+            .insert(folder.into(), text.to_owned());
+    }
+
+    /// The project folder moved, with its note file.
+    pub fn move_folder(&self, from: &str, to: &str) {
+        let note = self.files.borrow_mut().remove(Path::new(from));
+        if let Some(note) = note {
+            self.files.borrow_mut().insert(to.into(), note);
+        }
+        self.gone.borrow_mut().push(from.into());
+    }
+
+    pub fn get(&self, folder: &str) -> Option<String> {
+        self.files.borrow().get(Path::new(folder)).cloned()
+    }
+}
+
+impl NoteStore for FakeNotes {
+    fn read(&self, folder: &Path) -> Result<Option<String>, NoteError> {
+        if self.fail_reads.get() {
+            return Err(NoteError::Read {
+                path: folder.join(NOTE_FILE),
+                source: std::io::Error::other("not UTF-8"),
+            });
+        }
+        Ok(self.files.borrow().get(folder).cloned())
+    }
+
+    fn write(&self, folder: &Path, text: &str) -> Result<(), NoteError> {
+        if self.fail_writes.get() || self.gone.borrow().iter().any(|gone| gone == folder) {
+            return Err(NoteError::Write {
+                path: folder.join(NOTE_FILE),
+                source: std::io::Error::other("folder is gone"),
+            });
+        }
+        self.files
+            .borrow_mut()
+            .insert(folder.to_owned(), text.to_owned());
+        self.writes.set(self.writes.get() + 1);
+        Ok(())
+    }
+}
+
+/// A clock that only moves when the test says so.
+#[derive(Clone)]
+pub struct FakeClock(pub Rc<Cell<Timestamp>>);
+
+impl Default for FakeClock {
+    fn default() -> Self {
+        Self(Rc::new(Cell::new(
+            Timestamp::from_second(1_764_770_520).unwrap(),
+        )))
+    }
+}
+
+impl FakeClock {
+    pub fn advance_millis(&self, millis: i64) {
+        self.0
+            .set(self.0.get() + SignedDuration::from_millis(millis));
+    }
+}
+
+impl Clock for FakeClock {
+    fn now(&self) -> Timestamp {
+        self.0.get()
+    }
+}
+
+/// Fake adapters around `scanner` and `store`, with no notes and a stopped clock.
+pub fn adapters(scanner: impl ProjectScanner + 'static, store: FakeStore) -> Adapters {
+    Adapters {
+        scanner: Box::new(scanner),
+        store: Box::new(store),
+        notes: Box::new(FakeNotes::default()),
+        clock: Box::new(FakeClock::default()),
     }
 }

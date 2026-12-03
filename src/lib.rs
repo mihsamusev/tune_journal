@@ -21,6 +21,7 @@
 )]
 
 pub mod app;
+pub mod clock;
 pub mod domain;
 pub mod startup;
 pub mod store;

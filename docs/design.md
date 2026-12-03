@@ -260,7 +260,20 @@ the old tool.
 
 Notes live in `<project>/tune_journal.md`, a plain Markdown file in the project folder. It travels with
 the project, is readable without the app, and survives loss of `journal.json`. The file is created only
-when the first note is saved. It is written atomically through the store adapter.
+when the first note is saved. It is written atomically through the store adapter, and never into a
+missing folder: a project moved or deleted meanwhile is not recreated around its note.
+
+Saving also happens when the window loses focus and before a rescan. The note never overwrites text
+the user has not seen, and typed text is never dropped silently:
+
+- **Changed in another editor.** Before each save the file is read again. If it differs from what the
+  app last read or wrote, the save stops and the editor offers **Overwrite** (keep the typed text) or
+  **Reload** (show the file, drop the typed text).
+- **Unreadable** (no permission, not UTF-8). The editor is read-only for that project.
+- **Save failed.** The error is shown and the save is retried after another pause. Selecting another
+  project or quitting is refused until it succeeds or the conflict is resolved.
+- **Project moved.** A rescan finds the same ID in one new folder: the selection and the unsaved text
+  follow it. If the project is gone, its unsaved text is kept in the problem banner.
 
 ### 6.5 Single instance
 

@@ -10,13 +10,19 @@ use std::io::{self, Write};
 use std::path::Path;
 
 /// Replaces `path` with `bytes` so a crash leaves either the old file or the new one, never a mix.
-/// Creates missing parent directories.
+/// Creates missing parent directories: for the app's own files.
 pub fn write_atomic(path: &Path, bytes: &[u8]) -> io::Result<()> {
+    fs::create_dir_all(parent_dir(path))?;
+    write_atomic_in_existing_folder(path, bytes)
+}
+
+/// Like [`write_atomic`], but fails with `NotFound` if the folder is missing. For files inside
+/// project folders: a project moved or deleted meanwhile must not be recreated around one file.
+pub fn write_atomic_in_existing_folder(path: &Path, bytes: &[u8]) -> io::Result<()> {
     let dir = parent_dir(path);
     let file_name = path
         .file_name()
         .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "path has no file name"))?;
-    fs::create_dir_all(dir)?;
 
     let mut temp_name = file_name.to_owned();
     temp_name.push(".tmp");
@@ -49,6 +55,15 @@ mod tests {
         for (path, dir) in cases {
             assert_eq!(parent_dir(Path::new(path)), Path::new(dir), "{path}");
         }
+    }
+
+    #[test]
+    fn writing_into_a_missing_folder_fails_without_creating_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let folder = dir.path().join("moved Project");
+        let error = write_atomic_in_existing_folder(&folder.join("note.md"), b"x").unwrap_err();
+        assert_eq!(error.kind(), io::ErrorKind::NotFound);
+        assert!(!fs::exists(&folder).unwrap(), "folder was created");
     }
 
     #[test]

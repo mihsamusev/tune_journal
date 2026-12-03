@@ -8,7 +8,9 @@ use super::*;
 use crate::domain::ids::Seconds;
 use crate::domain::journal::ProjectRecord;
 use crate::store::legacy::LegacyError;
-use crate::testing::{FakeScanner, FakeStore, UnreadableFolder, found, id, layout, undated};
+use crate::testing::{
+    FakeScanner, FakeStore, UnreadableFolder, adapters, found, id, layout, undated,
+};
 
 fn legacy(n: u128, path: &str, seconds: u64) -> Journal {
     Journal::from_records([(
@@ -21,12 +23,9 @@ fn legacy(n: u128, path: &str, seconds: u64) -> Journal {
 }
 
 fn start(scanner: &FakeScanner, store: &FakeStore, import: Option<Journal>) -> App {
-    App::start(
-        layout(),
-        Box::new(scanner.clone()),
-        Box::new(store.clone()),
-        || Ok(import),
-    )
+    App::start(layout(), adapters(scanner.clone(), store.clone()), || {
+        Ok(import)
+    })
     .unwrap()
 }
 
@@ -34,12 +33,9 @@ fn start(scanner: &FakeScanner, store: &FakeStore, import: Option<Journal>) -> A
 fn import_is_skipped_once_a_journal_exists() {
     let store = FakeStore::default();
     store.save(&Journal::empty()).unwrap();
-    let app = App::start(
-        layout(),
-        Box::new(FakeScanner::default()),
-        Box::new(store),
-        || panic!("import must not run when a journal exists"),
-    )
+    let app = App::start(layout(), adapters(FakeScanner::default(), store), || {
+        panic!("import must not run when a journal exists")
+    })
     .unwrap();
     assert_eq!(app.view(&TimeZone::UTC).rows, []);
 }
@@ -68,11 +64,13 @@ fn refresh_saves_only_when_a_project_appeared_or_moved() {
 fn scan_problems_are_shown_and_the_app_still_starts() {
     let app = App::start(
         layout(),
-        Box::new(UnreadableFolder {
-            inner: FakeScanner::default(),
-            folder: "/vault/__done".into(),
-        }),
-        Box::new(FakeStore::default()),
+        adapters(
+            UnreadableFolder {
+                inner: FakeScanner::default(),
+                folder: "/vault/__done".into(),
+            },
+            FakeStore::default(),
+        ),
         || Ok(None),
     )
     .unwrap();
@@ -147,8 +145,7 @@ fn unreadable_journal_stops_startup_without_saving() {
     store.fail_load.set(true);
     let result = App::start(
         layout(),
-        Box::new(FakeScanner::default()),
-        Box::new(store.clone()),
+        adapters(FakeScanner::default(), store.clone()),
         || Ok(Some(legacy(1, "/old/a", 600))),
     );
     assert!(matches!(result, Err(StartError::Store(_))));
@@ -160,8 +157,7 @@ fn failed_import_stops_startup_without_saving() {
     let store = FakeStore::default();
     let result = App::start(
         layout(),
-        Box::new(FakeScanner::default()),
-        Box::new(store.clone()),
+        adapters(FakeScanner::default(), store.clone()),
         || {
             Err(LegacyError::Read {
                 path: "/old/store.json".into(),
