@@ -195,7 +195,7 @@ the colours are constants in the app, and the font is an open font bundled with 
 
 | Data | Location | Written when |
 |---|---|---|
-| Time spent (intervals, timer state) | `~/Library/Application Support/tune_journal/journal.json` | every start, pause, resume and stop; a heartbeat every 60 s while running; after a move (`last_path`) |
+| Time spent (intervals, timer state) | `journal.json` next to the config (default `~/Library/Application Support/tune_journal/`) | every start, pause, resume and stop; a heartbeat every 60 s while running; after a move (`last_path`) |
 | Config | `~/Library/Application Support/tune_journal/config.json` | first run only (defaults); then by hand |
 | Project ID | `<project>/.ableton-timer-id` | first scan of a project without one |
 | Notes | `<project>/tune_journal.md` | 1 s after typing stops, on selection change, on quit |
@@ -228,6 +228,9 @@ E5):
 - `timer` is absent when idle. Otherwise it is either `paused` (just `project`) or `running` (`since`,
   `heartbeat`).
 - Timestamps are UTC (RFC 3339) via `jiff`.
+- Unknown fields are refused, not ignored, so an older build cannot load a newer journal and drop
+  fields on its next save. Every new field bumps `version` (the timer's `intervals` and `timer` make
+  it version 2).
 
 ### 6.2 Timer state machine (domain, pure)
 
@@ -365,6 +368,16 @@ still seeks reliably. Decide it when that milestone starts.
 - **Player controller:** with a fake player: stop keeps the position, seeking while stopped, switching
   bounces restarts, and a move stops playback of that project.
 - **Config:** each validation error names the file and the field.
+- **UI, in three layers:**
+  1. *View model:* `insta` text snapshots of what the controller hands the UI (rows, labels,
+     formatted values). Runs everywhere.
+  2. *Interaction:* `egui_kittest` drives the real window headlessly through accessibility labels
+     (click a header, a tab, a row; type in the filter) and checks the controller's state. Runs
+     everywhere, CI included.
+  3. *Images:* `egui_kittest` with its wgpu renderer draws the window from a fixture and compares it
+     with PNGs in `tests/snapshots/`. macOS only (the pre-commit gate), not in CI, so the references
+     look like the Mac the app runs on. After a deliberate visual change: `UPDATE_SNAPSHOTS=1 cargo
+     test`, look at the new PNGs, commit them; the PR shows the image diff.
 
 ## 10. Milestones (one PR each)
 
