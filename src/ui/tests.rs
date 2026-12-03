@@ -130,7 +130,7 @@ fn each_column_header_sorts_by_its_own_column() {
     let cases = [
         ("Name", (SortColumn::Name, Ascending)),
         ("Category", (SortColumn::Category, Ascending)),
-        ("Time", (SortColumn::TimeSpent, Descending)),
+        ("Time Spent", (SortColumn::TimeSpent, Descending)),
         ("Last edited ↓", (SortColumn::LastEdited, Ascending)),
         ("Bounce", (SortColumn::LatestBounce, Descending)),
     ];
@@ -263,23 +263,6 @@ fn a_note_changed_elsewhere_offers_overwrite_and_reload() {
     assert_eq!(harness.query_all_by_label("Reload").count(), 0);
 }
 
-#[test]
-fn open_folder_button_opens_the_selected_project() {
-    let launcher = FakeLauncher::default();
-    let mut app = start(Adapters {
-        launcher: Box::new(launcher.clone()),
-        ..adapters(sample_scanner(), FakeStore::default())
-    });
-    app.select(SUMMONER.into());
-    let mut harness = harness(Harness::builder(), app);
-    harness.get_by_label("Open Folder").click();
-    harness.run();
-    assert_eq!(
-        *launcher.opened.borrow(),
-        [std::path::PathBuf::from(SUMMONER)]
-    );
-}
-
 /// The sample window with `project` selected and a recording launcher.
 fn window_launching(project: &str) -> (Harness<'static, App>, FakeLauncher) {
     let launcher = FakeLauncher::default();
@@ -293,16 +276,17 @@ fn window_launching(project: &str) -> (Harness<'static, App>, FakeLauncher) {
 
 #[test]
 fn each_open_button_opens_its_own_file() {
-    const ORC: &str = "/vault/__in_progress/orc clouds Project";
-    // On screen: sets newest first, then bounces latest first.
+    let orc = Path::new("/vault/__in_progress/orc clouds Project");
+    // On screen: the project folder, then sets newest first, then bounces latest first.
     let cases = [
-        (0, "orc clouds.als"),
-        (1, "orc clouds before drop rework.als"),
-        (2, "mixanite - orc clouds v5.mp3"),
-        (4, "mixanite - orc clouds (wip v3).mp3"),
+        (0, orc.to_owned()),
+        (1, orc.join("orc clouds.als")),
+        (2, orc.join("orc clouds before drop rework.als")),
+        (3, orc.join("mixanite - orc clouds v5.mp3")),
+        (5, orc.join("mixanite - orc clouds (wip v3).mp3")),
     ];
-    for (button, file) in cases {
-        let (mut harness, launcher) = window_launching(ORC);
+    for (button, expected) in cases {
+        let (mut harness, launcher) = window_launching(&orc.to_string_lossy());
         harness
             .query_all_by_label("Open")
             .nth(button)
@@ -311,27 +295,79 @@ fn each_open_button_opens_its_own_file() {
         harness.run();
         assert_eq!(
             *launcher.opened.borrow(),
-            [Path::new(ORC).join(file)],
-            "{file}"
+            std::slice::from_ref(&expected),
+            "{expected:?}"
         );
     }
 }
 
 #[test]
-fn a_project_with_one_set_opens_it_from_the_header() {
-    let (mut harness, launcher) = window_launching(SUMMONER);
-    harness.get_by_label("Open in Ableton").click();
-    harness.run();
-    assert_eq!(
-        *launcher.opened.borrow(),
-        [Path::new(SUMMONER).join("summoner.als")]
-    );
+fn hovering_says_what_each_open_button_does_and_shows_the_full_path() {
+    const ORC: &str = "/vault/__in_progress/orc clouds Project";
+    let cases = [
+        ("Open", 0, "Open in Finder"),
+        ("Open", 1, "Open in Ableton"),
+        ("Open", 3, "Open in Default Media App"),
+        ("orc clouds Project", 0, ORC),
+    ];
+    for (label, nth, hint) in cases {
+        let (mut harness, _launcher) = window_launching(ORC);
+        let target = harness
+            .query_all_by_label(label)
+            .nth(nth)
+            .unwrap()
+            .rect()
+            .center();
+        harness.hover_at(target);
+        // Tooltips appear after a short delay.
+        for _ in 0..60 {
+            harness.step();
+        }
+        assert_eq!(
+            harness.query_all_by_label(hint).count(),
+            1,
+            "{label} #{nth}"
+        );
+    }
 }
 
 #[test]
-fn a_project_with_several_sets_has_no_header_button() {
-    let (harness, _launcher) = window_launching("/vault/__in_progress/orc clouds Project");
-    assert_eq!(harness.query_all_by_label("Open in Ableton").count(), 0);
+fn every_column_fits_beside_the_detail_pane_in_a_narrow_window() {
+    let mut harness = window();
+    harness.set_size(eframe::egui::vec2(900.0, 700.0));
+    harness.run();
+    let bounce_right = harness.get_by_label("Bounce").rect().right();
+    let pane_left = harness.get_by_label("Select a project").rect().left();
+    assert!(
+        bounce_right < pane_left,
+        "Bounce ends at {bounce_right}, the pane starts at {pane_left}"
+    );
+}
+
+/// Where the header `label` starts, horizontally.
+fn header_left(harness: &Harness<'_, App>, label: &str) -> f32 {
+    harness.get_by_label(label).rect().left()
+}
+
+#[test]
+fn dragging_a_column_border_resizes_the_column() {
+    let mut harness = window();
+    let category_before = header_left(&harness, "Category");
+    let time_spent = harness.get_by_label("Time Spent").rect();
+    // The border between Category and Time Spent sits just left of the Time Spent header. Dragging
+    // it left narrows Category; Name takes up the slack, so Category starts later.
+    let border = eframe::egui::pos2(time_spent.left() - 4.0, time_spent.center().y);
+    let to = border + eframe::egui::vec2(-20.0, 0.0);
+    harness.hover_at(border);
+    harness.run();
+    harness.drag_at(border);
+    harness.run();
+    harness.hover_at(to);
+    harness.run();
+    harness.drop_at(to);
+    harness.run();
+    let moved = header_left(&harness, "Category") - category_before;
+    assert!(moved > 5.0, "Category header moved {moved} px");
 }
 
 #[test]
@@ -378,91 +414,6 @@ fn closing_saves_the_note_or_is_cancelled_while_it_cannot_be_saved() {
     }
 }
 
-/// Layer 3: rendered images compared with the PNGs in `tests/snapshots/`. macOS only, so the
-/// references match what the app looks like on the Mac it runs on; CI (Linux) skips them. After a
-/// deliberate visual change: `UPDATE_SNAPSHOTS=1 cargo test`, then look at the new PNGs.
+/// Layer 3: rendered images, macOS only.
 #[cfg(target_os = "macos")]
-mod images {
-    use eframe::egui;
-    use egui_kittest::SnapshotOptions;
-
-    use super::*;
-    use crate::testing::{UnreadableFolder, undated};
-
-    /// Per-pixel colour tolerance and how many pixels may exceed it. Explicit, so a GPU or OS update
-    /// that shifts anti-aliasing is tuned here in one place rather than by regenerating every image.
-    fn snapshot(harness: &mut Harness<'_, App>, name: &str) {
-        let options = SnapshotOptions::new().threshold(0.6).max_failed_pixels(0);
-        harness.snapshot_options(name, &options);
-    }
-
-    fn rendering() -> HarnessBuilder<App> {
-        Harness::builder()
-            .wgpu()
-            .with_theme(egui::Theme::Dark)
-            .with_render_cursor(false)
-    }
-
-    #[test]
-    fn list_without_selection() {
-        let mut harness = harness(rendering(), app_over(sample_scanner()));
-        snapshot(&mut harness, "list_without_selection");
-    }
-
-    #[test]
-    fn list_sorted_by_time_with_a_project_selected() {
-        let mut harness = harness(rendering(), app_over(sample_scanner()));
-        harness.get_by_label("Time").click();
-        harness.run();
-        harness.get_by_label("orc clouds").click();
-        harness.run();
-        snapshot(&mut harness, "list_sorted_by_time_with_a_project_selected");
-    }
-
-    /// Everything that needs attention: a copied project, an undated one and a scan problem banner.
-    #[test]
-    fn problems_are_shown_in_red() {
-        let scanner = FakeScanner::default();
-        scanner.0.borrow_mut().extend([
-            found(1, "summoner", Category::Released, DEC_3_2025_14_02),
-            found(
-                1,
-                "summoner copy",
-                Category::Released,
-                DEC_3_2025_14_02 - DAY,
-            ),
-            undated(4, "no sets saved yet Project", Category::Done),
-        ]);
-        let mut app = app_over(UnreadableFolder {
-            inner: scanner,
-            folder: "/vault/__in_progress".into(),
-        });
-        app.select("/vault/__released/summoner copy".into());
-        let mut harness = harness(rendering(), app);
-        snapshot(&mut harness, "problems_are_shown_in_red");
-    }
-
-    /// The note conflict: typed text kept, the problem in red, overwrite and reload offered.
-    #[test]
-    fn note_changed_in_another_editor() {
-        let notes = FakeNotes::default();
-        notes.put(SUMMONER, "drop needs a riser");
-        let mut app = app_with_notes(&notes);
-        app.select(SUMMONER.into());
-        app.edit_note("drop needs a riser\n- sidechain the pad".into());
-        notes.put(SUMMONER, "drop needs a riser, try white noise");
-        app.save_note_now();
-        let mut harness = harness(rendering(), app);
-        snapshot(&mut harness, "note_changed_in_another_editor");
-    }
-
-    /// The faint save status above the editor, while typing.
-    #[test]
-    fn note_being_typed_is_marked_unsaved() {
-        let mut app = app_with_notes(&FakeNotes::default());
-        app.select(SUMMONER.into());
-        app.edit_note("drop needs a riser".into());
-        let mut harness = harness(rendering(), app);
-        snapshot(&mut harness, "note_being_typed_is_marked_unsaved");
-    }
-}
+mod images;

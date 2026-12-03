@@ -73,7 +73,9 @@ pub struct DetailView {
     pub time_spent: String,
     /// Last edited, local time.
     pub last_edited: String,
-    /// Folder path.
+    /// The project folder's name, as shown.
+    pub folder: String,
+    /// Its full path, on hover.
     pub path: String,
     /// Problem to explain, if any.
     pub issue: Option<String>,
@@ -192,10 +194,10 @@ impl App {
                 .collect(),
             sort: (self.query.column, self.query.direction),
             footer: format!(
-                "{} project{} · {} total",
+                "Time Spent {} across {} project{}",
+                summary.total.hours_and_minutes(),
                 summary.count,
                 if summary.count == 1 { "" } else { "s" },
-                summary.total
             ),
             problems: self
                 .problems
@@ -234,6 +236,10 @@ fn detail(project: &Project, note: NoteView, time_zone: &TimeZone) -> DetailView
         category: project.category.label(),
         time_spent: project.time_spent.to_string(),
         last_edited: format_date(project.last_edited, time_zone),
+        folder: project.path.file_name().map_or_else(
+            || project.path.display().to_string(),
+            |name| name.to_string_lossy().into_owned(),
+        ),
         path: project.path.display().to_string(),
         issue: project.issue.as_ref().map(issue_text),
         sets: project

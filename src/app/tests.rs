@@ -286,7 +286,10 @@ fn footer_summarises_only_the_visible_rows() {
         Some(legacy(2, "/old/b", 600)),
     );
     app.show_category(Some(Category::Released));
-    assert_eq!(app.view(&TimeZone::UTC).footer, "1 project · 00:10 total");
+    assert_eq!(
+        app.view(&TimeZone::UTC).footer,
+        "Time Spent 0 h 10 min across 1 project"
+    );
 }
 
 /// The app over two projects with a recording launcher.

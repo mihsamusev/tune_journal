@@ -116,29 +116,30 @@ One window (egui/eframe). Left: the project list. Right: details of the selected
 ┌───────────────────────────────────────────────────────────────────────────────────────┐
 │ [All] [In progress 42] [Done 0] [Released 12]     filter: ____      ⟳   ● orc clouds 00:41 ❚❚ ■ │
 ├──────────────────────────────────────────────┬────────────────────────────────────────┤
-│ Name ▾          Category   Time   Last edited  Bounce │ orc clouds                 In progress │
-│ orc clouds      In prog.  12:40  03.12.26 14:02  v5   │ Time  12:40   [▶ Start] [❚❚] [■ Stop] │
+│ Name ▾      Category Time Spent Last edited Bounce    │ orc clouds                 In progress │
+│ orc clouds      In prog.  12:40  03.12.26 14:02  v5   │ Time Spent 12:40  [▶ Start] [❚❚] [■]  │
 │ last 2 neurons  In prog.  04:15  27.05.26 21:10  v4   │ Move to: [Done] [Released]            │
-│ summoner        Released  31:02  11.11.26 09:30  —    │ Sets:    orc clouds.als  03.12 [Open] │
-│ …                                                      │          orc clouds 2.als 01.12 [Open] │
+│ summoner        Released  31:02  11.11.26 09:30  —    │ Ableton Sets: orc clouds.als  [Open]  │
+│ …                                                      │               orc clouds 2.als [Open] │
 │                                                        │ Bounces: v5 orc clouds v5.mp3 [▶]      │
 │                                                        │ ■ ▶  ━━━━━━●──────────  1:12 / 3:40   │
 │                                                        │ Notes:  ┌──────────────────────────┐ │
-│ 54 projects · 312:10 total                             │         │ bass too loud in drop…   │ │
+│ Time Spent 312 h 10 min across 54 projects             │         │ bass too loud in drop…   │ │
 └──────────────────────────────────────────────┴────────────────────────────────────────┘
 ```
 
 - **List.** Click a column header to sort by it; the default is last edited, newest first (as in
   `ableton-timer`). Category tabs filter the list, and the text box filters by name. The display name
-  is the folder name without its trailing ` Project`. The footer shows the count and total time of the
-  visible rows. Rows with no bounce show `—`.
+  is the folder name without its trailing ` Project`. The footer reads "Time Spent 19 h 50 min across
+  54 projects" for the visible rows. Rows with no bounce show `—`. Column borders can be dragged.
+  Time is always labelled "Time Spent", never just "Time", so it is not read as a track's length.
 - **Timer.** At most one timer is active, app-wide. Its project, elapsed total and controls stay in the
   header, so it remains visible while you browse. Start on another project while one runs: the running
   one is stopped first (its time is saved) and a toast says so.
-- **Open Folder.** A button at the end of the folder path line: opens the project folder in Finder to
-  look through its contents.
-- **Sets.** Newest first. If there is exactly one set, the detail header also gets an `Open in Ableton`
-  button.
+- **Open buttons.** Every Open button reads just "Open"; its hover text says what happens ("Open in
+  Finder", "Open in Ableton", "Open in Default Media App").
+- **Project Path.** The folder name, with the full path on hover, and Open to look through it in Finder.
+- **Ableton Sets.** Newest first, each with Open.
 - **Bounces.** All matching files, highest version first. Each has an **Open** button that hands it to
   the default audio app; the in-app play button joins it with the player (5.2). Sets have the same
   **Open** button (Ableton). Sets and bounces are only top-level files of the project folder.
@@ -404,8 +405,8 @@ still seeks reliably. Decide it when that milestone starts.
    palette and font. Times shown are the imported ones.
 2. **Notes.**
 3. **Sets and bounces:** set picker and open, bounce patterns, a sortable Bounce column, and an Open
-   button per bounce (default app) until the player exists. (The detail pane's `Open Folder` button
-   came earlier, on its own.)
+   button per bounce (default app) until the player exists. (The Project Path row's Open button came
+   earlier, on its own.)
 4. **Player:** in-app playback with play/stop and seek.
 5. **Move between categories,** including the Ableton open-set check.
 6. **Timer:** state machine, persistence, heartbeat, crash recovery, header controls. It also adds the
