@@ -9,7 +9,7 @@ use crate::domain::ids::Seconds;
 use crate::domain::journal::ProjectRecord;
 use crate::store::legacy::LegacyError;
 use crate::testing::{
-    FakeScanner, FakeStore, UnreadableFolder, adapters, found, id, layout, undated,
+    FakeLauncher, FakeScanner, FakeStore, UnreadableFolder, adapters, found, id, layout, undated,
 };
 
 fn legacy(n: u128, path: &str, seconds: u64) -> Journal {
@@ -282,4 +282,45 @@ fn footer_summarises_only_the_visible_rows() {
     );
     app.show_category(Some(Category::Released));
     assert_eq!(app.view(&TimeZone::UTC).footer, "1 project · 00:10 total");
+}
+
+/// The app over two projects with a recording launcher.
+fn app_with_launcher(launcher: &FakeLauncher) -> App {
+    let scanner = FakeScanner::default();
+    scanner.0.borrow_mut().extend([
+        found(1, "a Project", Category::InProgress, 0),
+        found(2, "b Project", Category::Done, 0),
+    ]);
+    let adapters = Adapters {
+        launcher: Box::new(launcher.clone()),
+        ..adapters(scanner, FakeStore::default())
+    };
+    App::start(layout(), adapters, || Ok(None)).unwrap()
+}
+
+#[test]
+fn open_folder_opens_the_selected_projects_folder() {
+    let launcher = FakeLauncher::default();
+    let mut app = app_with_launcher(&launcher);
+    app.open_selected_folder();
+    assert_eq!(launcher.opened.borrow().len(), 0, "nothing selected");
+    app.select("/vault/__done/b Project".into());
+    app.open_selected_folder();
+    assert_eq!(
+        *launcher.opened.borrow(),
+        [PathBuf::from("/vault/__done/b Project")]
+    );
+}
+
+#[test]
+fn a_folder_that_cannot_be_opened_is_reported() {
+    let launcher = FakeLauncher::default();
+    launcher.fail.set(true);
+    let mut app = app_with_launcher(&launcher);
+    app.select("/vault/__done/b Project".into());
+    app.open_selected_folder();
+    assert_eq!(
+        app.view(&TimeZone::UTC).problems,
+        ["cannot open folder /vault/__done/b Project: open exited with exit status: 1"]
+    );
 }

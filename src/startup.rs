@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 
 use crate::app::{Adapters, App, StartError};
 use crate::clock::SystemClock;
+use crate::desktop::SystemLauncher;
 use crate::store::config_file::{ConfigError, load_or_create};
 use crate::store::journal_file::JsonJournalStore;
 use crate::store::legacy::read_legacy;
@@ -75,6 +76,7 @@ pub fn start(paths: &AppPaths) -> Result<App, StartupError> {
         store: Box::new(JsonJournalStore::new(paths.journal.clone())),
         notes: Box::new(FsNotes),
         clock: Box::new(SystemClock),
+        launcher: Box::new(SystemLauncher),
     };
     let app = App::start(config.layout, adapters, || {
         legacy_store.as_deref().map_or(Ok(None), read_legacy)

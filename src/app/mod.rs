@@ -9,6 +9,7 @@ pub use view::{DetailView, ListView, NoteView, NoteViewProblem, RowView, SaveSta
 use std::path::PathBuf;
 
 use crate::clock::Clock;
+use crate::desktop::Launcher;
 use crate::domain::category::{Category, Layout};
 use crate::domain::journal::Journal;
 use crate::domain::listing::{ListQuery, SortColumn};
@@ -30,6 +31,8 @@ pub struct Adapters {
     pub notes: Box<dyn NoteStore>,
     /// Tells the time, for pausing between note saves.
     pub clock: Box<dyn Clock>,
+    /// Opens project folders in the file manager.
+    pub launcher: Box<dyn Launcher>,
 }
 
 impl std::fmt::Debug for Adapters {
@@ -45,6 +48,7 @@ pub struct App {
     store: Box<dyn JournalStore>,
     notes: Box<dyn NoteStore>,
     clock: Box<dyn Clock>,
+    launcher: Box<dyn Launcher>,
     journal: Journal,
     projects: Vec<Project>,
     problems: Vec<String>,
@@ -84,6 +88,7 @@ impl App {
             store,
             notes,
             clock,
+            launcher,
         } = adapters;
         let journal = if let Some(journal) = store.load()? {
             journal
@@ -98,6 +103,7 @@ impl App {
             store,
             notes,
             clock,
+            launcher,
             journal,
             projects: Vec::new(),
             problems: Vec::new(),
@@ -185,6 +191,17 @@ impl App {
     /// Changes the name filter.
     pub fn set_filter_text(&mut self, text: String) {
         self.query.text = text;
+    }
+
+    /// Opens the selected project's folder in the file manager, to look through its contents. A
+    /// failure (e.g. the folder was moved meanwhile) is shown in the problem banner.
+    pub fn open_selected_folder(&mut self) {
+        let Some(folder) = self.selected_project().map(|project| project.path.clone()) else {
+            return;
+        };
+        if let Err(error) = self.launcher.open_folder(&folder) {
+            self.problems.push(error_chain(&error));
+        }
     }
 
     /// Selects the project in folder `path` for the detail pane and opens its note. The current note

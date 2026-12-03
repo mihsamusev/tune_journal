@@ -9,6 +9,7 @@ use jiff::{SignedDuration, Timestamp};
 
 use crate::app::Adapters;
 use crate::clock::Clock;
+use crate::desktop::{Launcher, OpenError};
 use crate::domain::category::{Category, Layout};
 use crate::domain::ids::ProjectId;
 use crate::domain::journal::Journal;
@@ -212,5 +213,26 @@ pub fn adapters(scanner: impl ProjectScanner + 'static, store: FakeStore) -> Ada
         store: Box::new(store),
         notes: Box::new(FakeNotes::default()),
         clock: Box::new(FakeClock::default()),
+        launcher: Box::new(FakeLauncher::default()),
+    }
+}
+
+/// Records the folders it was asked to open; can be told the folder is gone.
+#[derive(Clone, Default)]
+pub struct FakeLauncher {
+    pub opened: Rc<RefCell<Vec<PathBuf>>>,
+    pub fail: Rc<Cell<bool>>,
+}
+
+impl Launcher for FakeLauncher {
+    fn open_folder(&self, folder: &Path) -> Result<(), OpenError> {
+        if self.fail.get() {
+            return Err(OpenError {
+                folder: folder.to_owned(),
+                source: std::io::Error::other("open exited with exit status: 1"),
+            });
+        }
+        self.opened.borrow_mut().push(folder.to_owned());
+        Ok(())
     }
 }
