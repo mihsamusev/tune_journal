@@ -20,6 +20,8 @@ jobs:
       - uses: actions/checkout@v5
       # rustup is preinstalled on the runner; this installs the toolchain pinned in rust-toolchain.toml
       - run: rustup toolchain install
+      # rodio (the player) plays through ALSA on Linux; its build needs the headers.
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libasound2-dev
       - uses: Swatinem/rust-cache@v2
       - uses: taiki-e/install-action@v2
         with:

@@ -110,10 +110,12 @@ impl App {
         }
     }
 
-    /// Called every frame: saves the note once typing has paused for [`SAVE_DELAY`].
+    /// Called every frame: saves the note once typing has paused for [`SAVE_DELAY`], and notices a
+    /// bounce that played to its end.
     ///
     /// [`SAVE_DELAY`]: crate::domain::note::SAVE_DELAY
     pub fn tick(&mut self) {
+        self.poll_player();
         let now = self.clock.now();
         if self
             .note
@@ -275,11 +277,9 @@ mod tests {
         notes.put(A, "bass too loud");
         let clock = FakeClock::default();
         let adapters = Adapters {
-            scanner: Box::new(scanner.clone()),
-            store: Box::new(FakeStore::default()),
             notes: Box::new(notes.clone()),
             clock: Box::new(clock.clone()),
-            launcher: Box::new(crate::testing::FakeLauncher::default()),
+            ..crate::testing::adapters(scanner.clone(), FakeStore::default())
         };
         let mut app = App::start(layout(), adapters, || Ok(Some(Journal::empty()))).unwrap();
         app.select(A.into());

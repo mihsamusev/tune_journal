@@ -1,6 +1,7 @@
 //! The view model: plain data the UI draws, already formatted.
 
 use std::path::PathBuf;
+use std::time::Duration;
 
 use jiff::Timestamp;
 use jiff::tz::TimeZone;
@@ -28,6 +29,27 @@ pub struct ListView {
     pub problems: Vec<String>,
     /// The selected project, if any.
     pub detail: Option<DetailView>,
+    /// The bounce in the player, if any; shown in the header wherever you are.
+    pub player: Option<PlayerView>,
+}
+
+/// The player: the header line, and the bar under the bounces of the project it belongs to.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PlayerView {
+    /// The bounce's file name.
+    pub file_name: String,
+    /// The project it belongs to.
+    pub project_name: String,
+    /// Whether it plays (the button then reads Stop).
+    pub playing: bool,
+    /// `elapsed / length`, e.g. "1:12 / 3:40"; the length is left out when the file does not tell.
+    pub time: String,
+    /// Where the slider is.
+    pub position: Duration,
+    /// The file's length, if known; without it the slider cannot seek.
+    pub length: Option<Duration>,
+    /// The bounce belongs to the selected project: the bar is drawn under its bounces.
+    pub in_selected_project: bool,
 }
 
 /// A category tab.
@@ -103,6 +125,8 @@ pub struct BounceView {
     pub version: String,
     /// File name inside the project folder; what Open opens.
     pub file_name: String,
+    /// It is the bounce playing now (its button reads Stop).
+    pub playing: bool,
 }
 
 /// The note editor.
@@ -209,8 +233,39 @@ impl App {
                 .selected
                 .as_ref()
                 .and_then(|path| self.projects.iter().find(|project| &project.path == path))
-                .map(|project| detail(project, self.note_view(), time_zone)),
+                .map(|project| self.detail(project, time_zone)),
+            player: self.player_view(),
         }
+    }
+
+    fn player_view(&self) -> Option<PlayerView> {
+        let track = self.track.as_ref()?;
+        let position = self.track_position(track);
+        let time = match track.duration {
+            Some(length) => format!("{} / {}", minutes(position), minutes(length)),
+            None => minutes(position),
+        };
+        Some(PlayerView {
+            file_name: track.file_name.clone(),
+            project_name: track.project_name.clone(),
+            playing: track.playing(),
+            time,
+            position,
+            length: track.duration,
+            in_selected_project: self.selected.as_ref() == Some(&track.project),
+        })
+    }
+
+    fn detail(&self, project: &Project, time_zone: &TimeZone) -> DetailView {
+        let playing = self
+            .track
+            .as_ref()
+            .filter(|track| track.playing() && track.project == project.path);
+        let mut detail = detail(project, self.note_view(), time_zone);
+        for bounce in &mut detail.bounces {
+            bounce.playing = playing.is_some_and(|track| track.file_name == bounce.file_name);
+        }
+        detail
     }
 
     fn row(&self, project: &Project, time_zone: &TimeZone) -> RowView {
@@ -256,9 +311,21 @@ fn detail(project: &Project, note: NoteView, time_zone: &TimeZone) -> DetailView
             .map(|bounce| BounceView {
                 version: format!("v{}", bounce.version),
                 file_name: bounce.file_name.clone(),
+                playing: false,
             })
             .collect(),
         note,
+    }
+}
+
+/// `m:ss`, or `h:mm:ss` from an hour on; whole seconds, rounded down like a player's clock.
+fn minutes(duration: Duration) -> String {
+    let seconds = duration.as_secs();
+    let (hours, minutes, seconds) = (seconds / 3600, seconds / 60 % 60, seconds % 60);
+    if hours > 0 {
+        format!("{hours}:{minutes:02}:{seconds:02}")
+    } else {
+        format!("{minutes}:{seconds:02}")
     }
 }
 

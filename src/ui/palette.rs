@@ -18,6 +18,8 @@ pub const CONTROL: Color32 = Color32::from_rgb(0x1e, 0x1e, 0x1e);
 pub const HIGHLIGHT: Color32 = Color32::from_rgb(0x46, 0x46, 0x46);
 /// `ChosenDefault`: Live's orange, for selection and active controls.
 pub const ACCENT: Color32 = Color32::from_rgb(0xff, 0xad, 0x56);
+/// `ChosenPlay`: Live's green, for what is playing.
+pub const PLAYING: Color32 = Color32::from_rgb(0x00, 0xd3, 0x8d);
 /// `ChosenRecord`: errors.
 pub const ERROR: Color32 = Color32::from_rgb(0xff, 0x55, 0x59);
 

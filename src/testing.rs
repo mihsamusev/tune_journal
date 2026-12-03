@@ -4,10 +4,12 @@ use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
+use std::time::Duration;
 
 use jiff::{SignedDuration, Timestamp};
 
 use crate::app::Adapters;
+use crate::audio::{AudioPlayer, PlayError};
 use crate::clock::Clock;
 use crate::desktop::{Launcher, OpenError};
 use crate::domain::bounce::{Bounce, bounce_version, default_patterns};
@@ -220,6 +222,64 @@ pub fn adapters(scanner: impl ProjectScanner + 'static, store: FakeStore) -> Ada
         notes: Box::new(FakeNotes::default()),
         clock: Box::new(FakeClock::default()),
         launcher: Box::new(FakeLauncher::default()),
+        player: Box::new(FakePlayer::default()),
+    }
+}
+
+/// Records what it was asked to play and follows the [`AudioPlayer`] contract; the test sets the
+/// position, the end, failures and a lost device.
+#[derive(Clone, Default)]
+pub struct FakePlayer {
+    /// Each play: the file and where it started.
+    pub plays: Rc<RefCell<Vec<(PathBuf, Duration)>>>,
+    /// Something plays (started and not stopped, ended or lost).
+    pub playing: Rc<Cell<bool>>,
+    pub position: Rc<Cell<Duration>>,
+    pub finished: Rc<Cell<bool>>,
+    /// The length every file reports.
+    pub duration: Rc<Cell<Option<Duration>>>,
+    /// While set, every play fails as if the file were gone.
+    pub fail: Rc<Cell<bool>>,
+    /// The output device fails: reported once by `take_error`.
+    pub lose_device: Rc<Cell<bool>>,
+}
+
+impl AudioPlayer for FakePlayer {
+    fn play(&mut self, path: &Path, from: Duration) -> Result<Option<Duration>, PlayError> {
+        if self.fail.get() {
+            return Err(PlayError::File {
+                path: path.to_owned(),
+                source: std::io::Error::from(std::io::ErrorKind::NotFound),
+            });
+        }
+        self.plays.borrow_mut().push((path.to_owned(), from));
+        self.position.set(from);
+        self.finished.set(false);
+        self.playing.set(true);
+        Ok(self.duration.get())
+    }
+
+    fn stop(&mut self) {
+        self.playing.set(false);
+        self.finished.set(true);
+    }
+
+    fn position(&self) -> Duration {
+        self.position.get()
+    }
+
+    fn finished(&self) -> bool {
+        self.finished.get()
+    }
+
+    fn take_error(&mut self) -> Option<PlayError> {
+        if !self.lose_device.replace(false) {
+            return None;
+        }
+        self.stop();
+        Some(PlayError::DeviceLost {
+            reason: "device no longer available".to_owned(),
+        })
     }
 }
 
