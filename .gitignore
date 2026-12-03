@@ -1,3 +1,7 @@
 /target
 .claude/settings.local.json
 .DS_Store
+# egui_kittest image snapshot by-products; only the plain .png is the reference
+/tests/snapshots/*.new.png
+/tests/snapshots/*.diff.png
+/tests/snapshots/*.old.png

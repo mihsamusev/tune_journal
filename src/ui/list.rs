@@ -28,6 +28,7 @@ pub fn show(ui: &mut egui::Ui, app: &mut App, view: &ListView) {
     Panel::right("detail")
         .resizable(true)
         .default_size(340.0)
+        .min_size(300.0)
         .frame(
             Frame::new()
                 .fill(palette::DETAIL)

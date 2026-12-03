@@ -47,9 +47,12 @@ fn options() -> eframe::NativeOptions {
     }
 }
 
+/// Fonts and the always-dark palette. The theme is pinned to dark so a Mac in light mode does not
+/// swap in egui's light visuals.
 fn setup(ctx: &egui::Context) {
     ctx.set_fonts(palette::fonts());
-    ctx.set_visuals(palette::visuals());
+    ctx.set_theme(egui::Theme::Dark);
+    ctx.set_visuals_of(egui::Theme::Dark, palette::visuals());
 }
 
 #[derive(Debug)]

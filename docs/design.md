@@ -368,6 +368,16 @@ still seeks reliably. Decide it when that milestone starts.
 - **Player controller:** with a fake player: stop keeps the position, seeking while stopped, switching
   bounces restarts, and a move stops playback of that project.
 - **Config:** each validation error names the file and the field.
+- **UI, in three layers:**
+  1. *View model:* `insta` text snapshots of what the controller hands the UI (rows, labels,
+     formatted values). Runs everywhere.
+  2. *Interaction:* `egui_kittest` drives the real window headlessly through accessibility labels
+     (click a header, a tab, a row; type in the filter) and checks the controller's state. Runs
+     everywhere, CI included.
+  3. *Images:* `egui_kittest` with its wgpu renderer draws the window from a fixture and compares it
+     with PNGs in `tests/snapshots/`. macOS only (the pre-commit gate), not in CI, so the references
+     look like the Mac the app runs on. After a deliberate visual change: `UPDATE_SNAPSHOTS=1 cargo
+     test`, look at the new PNGs, commit them; the PR shows the image diff.
 
 ## 10. Milestones (one PR each)
 
