@@ -112,28 +112,6 @@ pub enum LegacyFormatError {
 mod tests {
     use super::*;
 
-    const ID_A: &str = "3f2a0c1e-8b7d-4e6f-9a0b-1c2d3e4f5a6b";
-    const ID_B: &str = "0d1e2f3a-4b5c-4d6e-8f70-8192a3b4c5d6";
-
-    #[test]
-    fn every_project_keeps_its_seconds_and_path_including_deleted_ones() {
-        let text = format!(
-            r#"{{"version": 2, "projects": {{
-                "{ID_A}": {{"path": "/v/__in_progress/a Project", "secondsSpent": 41820, "deleted": false}},
-                "{ID_B}": {{"path": "/v/old/b Project", "secondsSpent": 600, "deleted": true}}
-            }}}}"#
-        );
-        let journal = parse_legacy(&text).unwrap();
-        let a = ProjectId::parse(ID_A).unwrap();
-        let b = ProjectId::parse(ID_B).unwrap();
-        assert_eq!(journal.time_spent(a), Seconds::new(41_820));
-        assert_eq!(journal.time_spent(b), Seconds::new(600));
-        assert_eq!(
-            journal.record(b).unwrap().last_path,
-            Path::new("/v/old/b Project")
-        );
-    }
-
     #[test]
     fn unusable_stores_are_rejected_with_the_reason() {
         let cases = [
@@ -159,23 +137,24 @@ mod tests {
 
     proptest::proptest! {
         #[test]
-        fn import_keeps_every_projects_time_and_path(
+        fn import_keeps_every_projects_time_and_path_deleted_or_not(
             projects in proptest::collection::btree_map(
                 proptest::prelude::any::<u128>(),
-                ("[a-z /]{1,20}", proptest::prelude::any::<u64>()),
+                ("[a-z /]{1,20}", proptest::prelude::any::<u64>(), proptest::prelude::any::<bool>()),
                 0..20,
             )
         ) {
             let entries: Vec<_> = projects
                 .iter()
-                .map(|(n, (path, seconds))| {
+                .map(|(n, (path, seconds, deleted))| {
                     let id = uuid::Uuid::from_u128(*n);
-                    format!(r#""{id}": {{"path": "{path}", "secondsSpent": {seconds}, "deleted": false}}"#)
+                    format!(r#""{id}": {{"path": "{path}", "secondsSpent": {seconds}, "deleted": {deleted}}}"#)
                 })
                 .collect();
             let text = format!(r#"{{"version": 2, "projects": {{{}}}}}"#, entries.join(","));
             let journal = parse_legacy(&text).unwrap();
-            for (n, (path, seconds)) in &projects {
+            // Deleted projects are imported too, so their time survives if they reappear.
+            for (n, (path, seconds, _deleted)) in &projects {
                 let id = ProjectId::parse(&uuid::Uuid::from_u128(*n).to_string()).unwrap();
                 proptest::prop_assert_eq!(journal.time_spent(id), Seconds::new(*seconds));
                 proptest::prop_assert_eq!(&journal.record(id).unwrap().last_path, Path::new(path));

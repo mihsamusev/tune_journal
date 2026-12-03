@@ -1,6 +1,7 @@
 //! Which projects the list shows, in what order (design 5).
 
 use std::cmp::Ordering;
+use std::collections::HashSet;
 
 use super::category::Category;
 use super::ids::Seconds;
@@ -121,13 +122,22 @@ pub struct Summary {
 }
 
 impl Summary {
-    /// Summarises the given projects.
+    /// Summarises the given projects. Counts every row, but adds each project ID's time once: copied
+    /// folders share an ID and its time, which must not be counted twice.
     pub fn of<'a>(projects: impl IntoIterator<Item = &'a Project>) -> Self {
+        let mut counted = HashSet::new();
         projects
             .into_iter()
-            .fold(Self::default(), |summary, project| Self {
-                count: summary.count + 1,
-                total: summary.total + project.time_spent,
+            .fold(Self::default(), |summary, project| {
+                let time = if counted.insert(project.id) {
+                    project.time_spent
+                } else {
+                    Seconds::default()
+                };
+                Self {
+                    count: summary.count + 1,
+                    total: summary.total + time,
+                }
             })
     }
 }
@@ -229,6 +239,23 @@ mod tests {
             Summary {
                 count: 4,
                 total: Seconds::new((760 + 1_862 + 255) * 60)
+            }
+        );
+    }
+
+    #[test]
+    fn summary_adds_time_shared_by_copied_folders_once() {
+        let original = project("a", Category::Done, 60, None);
+        let copy = Project {
+            name: "a copy".to_owned(),
+            ..original.clone()
+        };
+        let summary = Summary::of([&original, &copy]);
+        assert_eq!(
+            summary,
+            Summary {
+                count: 2,
+                total: Seconds::new(3_600)
             }
         );
     }

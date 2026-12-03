@@ -150,12 +150,14 @@ mod tests {
         let path = dir.path().join("config.json");
         fs::write(&path, "nope").unwrap();
         let error = anyhow::Error::from(load_or_create(&path, dir.path()).unwrap_err());
+        let shown = format!("{error:#}");
+        // Only our part of the chain is pinned; serde_json's wording after it may change.
+        let ours = format!("config {}: invalid config JSON: ", path.display());
+        assert!(shown.starts_with(&ours), "{shown}");
         assert_eq!(
-            format!("{error:#}"),
-            format!(
-                "config {}: invalid config JSON: expected ident at line 1 column 2",
-                path.display()
-            )
+            shown.matches(&path.display().to_string()).count(),
+            1,
+            "{shown}"
         );
     }
 

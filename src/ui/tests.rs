@@ -1,17 +1,20 @@
 //! UI tests (layer 2): drive the real egui window headlessly through accessibility labels, then check
-//! the controller's state. No renderer, no pixels: they run everywhere, CI included.
+//! the controller's state. They test the wiring (which click reaches which controller call); the
+//! resulting order and filtering are tested in `domain::listing` and `app`. No renderer: they run
+//! everywhere, CI included.
 
-use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
+use egui_kittest::{Harness, HarnessBuilder};
 use jiff::tz::TimeZone;
 
-use super::{list, setup};
+use super::{gained_focus, list, setup};
 use crate::app::App;
 use crate::domain::category::Category;
 use crate::domain::ids::Seconds;
 use crate::domain::journal::{Journal, ProjectRecord};
 use crate::domain::listing::{SortColumn, SortDirection};
 use crate::testing::{FakeScanner, FakeStore, found, id, layout};
+use crate::vault::ProjectScanner;
 
 const DEC_3_2025_14_02: i64 = 1_764_770_520;
 const DAY: i64 = 86_400;
@@ -27,12 +30,8 @@ fn imported(seconds: &[(u128, u64)]) -> Journal {
     }))
 }
 
-/// The window over a small vault: two projects in progress, one released.
-fn window() -> Harness<'static, App> {
-    window_with(Harness::builder())
-}
-
-fn window_with(builder: egui_kittest::HarnessBuilder<App>) -> Harness<'static, App> {
+/// A small vault: two projects in progress, one released, with imported time.
+fn sample_scanner() -> FakeScanner {
     let scanner = FakeScanner::default();
     scanner.0.borrow_mut().extend([
         found(
@@ -54,13 +53,21 @@ fn window_with(builder: egui_kittest::HarnessBuilder<App>) -> Harness<'static, A
             DEC_3_2025_14_02 - 22 * DAY,
         ),
     ]);
-    let app = App::start(
+    scanner
+}
+
+fn app_over(scanner: impl ProjectScanner + 'static) -> App {
+    App::start(
         layout(),
         Box::new(scanner),
         Box::new(FakeStore::default()),
         || Ok(Some(imported(&[(1, 45_600), (2, 15_300), (3, 111_720)]))),
     )
-    .unwrap();
+    .unwrap()
+}
+
+/// The main window around `app`, built by `builder` (plain for layer 2, rendering for layer 3).
+fn harness(builder: HarnessBuilder<App>, app: App) -> Harness<'static, App> {
     let mut harness = builder
         .with_size([1100.0, 700.0])
         .with_context_setup(setup)
@@ -75,35 +82,53 @@ fn window_with(builder: egui_kittest::HarnessBuilder<App>) -> Harness<'static, A
     harness
 }
 
+fn window() -> Harness<'static, App> {
+    harness(Harness::builder(), app_over(sample_scanner()))
+}
+
 fn row_names(harness: &Harness<'_, App>) -> Vec<String> {
     let view = harness.state().view(&TimeZone::UTC);
     view.rows.into_iter().map(|row| row.name).collect()
 }
 
-#[test]
-fn clicking_a_column_header_sorts_by_it_and_again_reverses() {
-    let mut harness = window();
-    harness.get_by_label("Name").click();
-    harness.run();
-    assert_eq!(
-        harness.state().view(&TimeZone::UTC).sort,
-        (SortColumn::Name, SortDirection::Ascending)
-    );
-    assert_eq!(
-        row_names(&harness),
-        ["last 2 neurons", "orc clouds", "summoner"]
-    );
-
-    harness.get_by_label("Name ↑").click();
-    harness.run();
-    assert_eq!(
-        row_names(&harness),
-        ["summoner", "orc clouds", "last 2 neurons"]
-    );
+fn sort(harness: &Harness<'_, App>) -> (SortColumn, SortDirection) {
+    harness.state().view(&TimeZone::UTC).sort
 }
 
 #[test]
-fn clicking_a_category_tab_shows_only_that_category() {
+fn each_column_header_sorts_by_its_own_column() {
+    use SortDirection::{Ascending, Descending};
+    // "Last edited" is the default sort, so its label carries the arrow and a click reverses it.
+    let cases = [
+        ("Name", (SortColumn::Name, Ascending)),
+        ("Category", (SortColumn::Category, Ascending)),
+        ("Time", (SortColumn::TimeSpent, Descending)),
+        ("Last edited ↓", (SortColumn::LastEdited, Ascending)),
+    ];
+    for (label, expected) in cases {
+        let mut harness = window();
+        harness.get_by_label(label).click();
+        harness.run();
+        assert_eq!(sort(&harness), expected, "{label}");
+    }
+}
+
+#[test]
+fn the_sorted_header_shows_its_direction_and_a_click_reverses_it() {
+    let mut harness = window();
+    harness.get_by_label("Name").click();
+    harness.run();
+    harness.get_by_label("Name ↑").click();
+    harness.run();
+    assert_eq!(
+        sort(&harness),
+        (SortColumn::Name, SortDirection::Descending)
+    );
+    assert_eq!(harness.query_all_by_label("Name ↓").count(), 1);
+}
+
+#[test]
+fn clicking_a_category_tab_shows_that_category() {
     let mut harness = window();
     harness.get_by_label("Released 1").click();
     harness.run();
@@ -135,43 +160,98 @@ fn clicking_a_row_shows_the_project_in_the_detail_pane() {
     assert_eq!(harness.query_all_by_label("Select a project").count(), 0);
 }
 
+#[test]
+fn refresh_button_rescans_the_vault() {
+    let scanner = sample_scanner();
+    let mut harness = harness(Harness::builder(), app_over(scanner.clone()));
+    scanner.0.borrow_mut().push(found(
+        4,
+        "new idea Project",
+        Category::InProgress,
+        DEC_3_2025_14_02,
+    ));
+    harness.get_by_label("Refresh").click();
+    harness.run();
+    assert_eq!(harness.query_all_by_label("new idea").count(), 1);
+}
+
+#[test]
+fn a_project_with_a_problem_is_marked() {
+    let scanner = FakeScanner::default();
+    scanner.0.borrow_mut().extend([
+        found(1, "summoner", Category::Released, DEC_3_2025_14_02),
+        found(
+            1,
+            "summoner copy",
+            Category::Released,
+            DEC_3_2025_14_02 - DAY,
+        ),
+    ]);
+    let harness = harness(Harness::builder(), app_over(scanner));
+    assert_eq!(harness.query_all_by_label("! summoner copy").count(), 1);
+}
+
+#[test]
+fn the_vault_is_rescanned_only_when_the_window_comes_to_the_front() {
+    let cases = [
+        (false, true, true),
+        (true, true, false),
+        (true, false, false),
+        (false, false, false),
+    ];
+    for (was_focused, focused, rescan) in cases {
+        assert_eq!(
+            gained_focus(was_focused, focused),
+            rescan,
+            "{was_focused} -> {focused}"
+        );
+    }
+}
+
 /// Layer 3: rendered images compared with the PNGs in `tests/snapshots/`. macOS only, so the
 /// references match what the app looks like on the Mac it runs on; CI (Linux) skips them. After a
 /// deliberate visual change: `UPDATE_SNAPSHOTS=1 cargo test`, then look at the new PNGs.
 #[cfg(target_os = "macos")]
 mod images {
     use eframe::egui;
+    use egui_kittest::SnapshotOptions;
 
     use super::*;
-    use crate::testing::{FakeScanner, FakeStore, found, layout};
+    use crate::testing::{UnreadableFolder, undated};
 
-    fn rendered() -> Harness<'static, App> {
-        window_with(
-            Harness::builder()
-                .wgpu()
-                .with_theme(egui::Theme::Dark)
-                .with_render_cursor(false),
-        )
+    /// Per-pixel colour tolerance and how many pixels may exceed it. Explicit, so a GPU or OS update
+    /// that shifts anti-aliasing is tuned here in one place rather than by regenerating every image.
+    fn snapshot(harness: &mut Harness<'_, App>, name: &str) {
+        let options = SnapshotOptions::new().threshold(0.6).max_failed_pixels(0);
+        harness.snapshot_options(name, &options);
+    }
+
+    fn rendering() -> HarnessBuilder<App> {
+        Harness::builder()
+            .wgpu()
+            .with_theme(egui::Theme::Dark)
+            .with_render_cursor(false)
     }
 
     #[test]
     fn list_without_selection() {
-        let mut harness = rendered();
-        harness.snapshot("list_without_selection");
+        let mut harness = harness(rendering(), app_over(sample_scanner()));
+        snapshot(&mut harness, "list_without_selection");
     }
 
     #[test]
     fn list_sorted_by_time_with_a_project_selected() {
-        let mut harness = rendered();
+        let mut harness = harness(rendering(), app_over(sample_scanner()));
         harness.get_by_label("Time").click();
         harness.run();
         harness.get_by_label("orc clouds").click();
         harness.run();
-        harness.snapshot("list_sorted_by_time_with_a_project_selected");
+        snapshot(&mut harness, "list_sorted_by_time_with_a_project_selected");
     }
 
+    /// Everything that needs attention: a copied project, an undated one and a scan problem banner.
     #[test]
-    fn duplicate_project_is_flagged_in_red() {
+    fn problems_are_shown_in_red() {
         let scanner = FakeScanner::default();
         scanner.0.borrow_mut().extend([
             found(1, "summoner", Category::Released, DEC_3_2025_14_02),
@@ -181,29 +261,14 @@ mod images {
                 Category::Released,
                 DEC_3_2025_14_02 - DAY,
             ),
+            undated(4, "no sets saved yet Project", Category::Done),
         ]);
-        let mut app = App::start(
-            layout(),
-            Box::new(scanner),
-            Box::new(FakeStore::default()),
-            || Ok(None),
-        )
-        .unwrap();
+        let mut app = app_over(UnreadableFolder {
+            inner: scanner,
+            folder: "/vault/__in_progress".into(),
+        });
         app.select("/vault/__released/summoner copy".into());
-        let mut harness = Harness::builder()
-            .wgpu()
-            .with_theme(egui::Theme::Dark)
-            .with_render_cursor(false)
-            .with_size([1100.0, 700.0])
-            .with_context_setup(setup)
-            .build_ui_state(
-                |ui, app: &mut App| {
-                    let view = app.view(&TimeZone::UTC);
-                    list::show(ui, app, &view);
-                },
-                app,
-            );
-        harness.run();
-        harness.snapshot("duplicate_project");
+        let mut harness = harness(rendering(), app);
+        snapshot(&mut harness, "problems_are_shown_in_red");
     }
 }

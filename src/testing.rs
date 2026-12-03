@@ -1,7 +1,7 @@
 //! Test fixtures shared by the controller and UI tests: fake adapters and a sample vault.
 
 use std::cell::{Cell, RefCell};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use jiff::Timestamp;
@@ -11,7 +11,7 @@ use crate::domain::ids::ProjectId;
 use crate::domain::journal::Journal;
 use crate::domain::project::ScannedProject;
 use crate::store::journal_file::{JournalStore, StoreError};
-use crate::vault::{ProjectScanner, Scan};
+use crate::vault::{ProjectScanner, Scan, ScanProblem};
 
 pub fn id(n: u128) -> ProjectId {
     ProjectId::parse(&uuid::Uuid::from_u128(n).to_string()).unwrap()
@@ -44,6 +44,14 @@ pub fn found(n: u128, folder: &str, category: Category, edited: i64) -> ScannedP
     }
 }
 
+/// Like [`found`] but with no set modification time.
+pub fn undated(n: u128, folder: &str, category: Category) -> ScannedProject {
+    ScannedProject {
+        last_edited: None,
+        ..found(n, folder, category, 0)
+    }
+}
+
 /// A scanner whose results the test can change between refreshes.
 #[derive(Clone, Default)]
 pub struct FakeScanner(pub Rc<RefCell<Vec<ScannedProject>>>);
@@ -57,16 +65,42 @@ impl ProjectScanner for FakeScanner {
     }
 }
 
-/// An in-memory store that counts saves and can be told to fail the next one.
+/// A scanner that finds what `inner` finds and also reports `folder` as unreadable.
+#[derive(Clone)]
+pub struct UnreadableFolder {
+    pub inner: FakeScanner,
+    pub folder: PathBuf,
+}
+
+impl ProjectScanner for UnreadableFolder {
+    fn scan(&self, layout: &Layout) -> Scan {
+        let mut scan = self.inner.scan(layout);
+        scan.problems.push(ScanProblem::Io {
+            action: "cannot read stage folder",
+            path: self.folder.clone(),
+            source: std::io::Error::other("permission denied"),
+        });
+        scan
+    }
+}
+
+/// An in-memory store that counts saves and can be told to fail loading or the next save.
 #[derive(Clone, Default)]
 pub struct FakeStore {
     pub saved: Rc<RefCell<Option<Journal>>>,
     pub saves: Rc<RefCell<usize>>,
+    pub fail_load: Rc<Cell<bool>>,
     pub fail_next_save: Rc<Cell<bool>>,
 }
 
 impl JournalStore for FakeStore {
     fn load(&self) -> Result<Option<Journal>, StoreError> {
+        if self.fail_load.get() {
+            return Err(StoreError::Read {
+                path: "/app/journal.json".into(),
+                source: std::io::Error::other("corrupt disk"),
+            });
+        }
         Ok(self.saved.borrow().clone())
     }
 
