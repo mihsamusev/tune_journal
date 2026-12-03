@@ -1,6 +1,9 @@
 # cargo-deny: enforces Y5 (dependencies earn their place). Run via scripts/check.sh.
 
 [graph]
+# Only the platforms we build: macOS (the app) and Linux (CI). Without this, eframe's Windows,
+# Android and Redox dependencies add duplicate versions we never compile.
+targets = ["aarch64-apple-darwin", "x86_64-apple-darwin", "x86_64-unknown-linux-gnu"]
 all-features = true
 
 [advisories]
@@ -8,7 +11,8 @@ all-features = true
 yanked = "deny"
 
 [licenses]
-allow = ["MIT", "Apache-2.0", "Apache-2.0 WITH LLVM-exception", "BSD-2-Clause", "BSD-3-Clause", "ISC", "Unicode-3.0", "Zlib"]
+# MPL-2.0 (file-level copyleft) is fine for this personal, non-commercial app: dirs, and later symphonia.
+allow = ["MIT", "Apache-2.0", "Apache-2.0 WITH LLVM-exception", "BSD-2-Clause", "BSD-3-Clause", "ISC", "MPL-2.0", "Unicode-3.0", "Zlib"]
 confidence-threshold = 0.9
 private = { ignore = true }
 
@@ -16,6 +20,14 @@ private = { ignore = true }
 # Two versions of the same crate is a smell; add a `skip` entry with a reason if unavoidable.
 multiple-versions = "deny"
 wildcards = "deny"
+# Duplicates inside the GUI stack (eframe 0.38), which we can't unify from here. Revisit on each
+# eframe upgrade: drop an entry as soon as `cargo deny check bans` passes without it.
+skip-tree = [
+  { crate = "winit@0.30", reason = "eframe's winit 0.30 still uses objc2 0.5, bitflags 1 and (via smithay) rustix 0.38 / thiserror 1" },
+]
+skip = [
+  { crate = "miniz_oxide@0.8", reason = "eframe -> image -> png 0.18 pins miniz_oxide 0.8; others use 0.9" },
+]
 
 [sources]
 unknown-registry = "deny"
