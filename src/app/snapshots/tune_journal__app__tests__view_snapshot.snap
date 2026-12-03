@@ -87,6 +87,11 @@ ListView {
             last_edited: "03.12.25 14:02",
             path: "/vault/__in_progress/orc clouds Project",
             issue: None,
+            note: NoteView {
+                text: "",
+                problem: None,
+                status: None,
+            },
         },
     ),
 }

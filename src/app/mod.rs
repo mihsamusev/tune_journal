@@ -1,31 +1,61 @@
 //! The controller: owns the state, turns user actions into domain and adapter calls, and builds the
 //! view model the UI draws. No egui types here, so behaviour is tested without a window.
 
+mod notes;
 mod view;
 
-pub use view::{DetailView, ListView, RowView, TabView};
+pub use view::{DetailView, ListView, NoteView, NoteViewProblem, RowView, SaveStatus, TabView};
 
 use std::path::PathBuf;
 
+use crate::clock::Clock;
 use crate::domain::category::{Category, Layout};
 use crate::domain::journal::Journal;
 use crate::domain::listing::{ListQuery, SortColumn};
 use crate::domain::project::{Project, assemble};
 use crate::store::journal_file::{JournalStore, StoreError};
 use crate::store::legacy::LegacyError;
+use crate::store::notes::NoteStore;
 use crate::vault::ProjectScanner;
+
+use notes::OpenNote;
+
+/// The app's connections to the outside world, passed in so tests can fake them (S3).
+pub struct Adapters {
+    /// Finds projects.
+    pub scanner: Box<dyn ProjectScanner>,
+    /// Keeps the journal.
+    pub store: Box<dyn JournalStore>,
+    /// Reads and writes project notes.
+    pub notes: Box<dyn NoteStore>,
+    /// Tells the time, for pausing between note saves.
+    pub clock: Box<dyn Clock>,
+}
+
+impl std::fmt::Debug for Adapters {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Adapters").finish_non_exhaustive()
+    }
+}
 
 /// The running app's state.
 pub struct App {
     layout: Layout,
     scanner: Box<dyn ProjectScanner>,
     store: Box<dyn JournalStore>,
+    notes: Box<dyn NoteStore>,
+    clock: Box<dyn Clock>,
     journal: Journal,
     projects: Vec<Project>,
     problems: Vec<String>,
     query: ListQuery,
     /// Selected by folder, not ID: two copied folders share an ID but are separate rows.
     selected: Option<PathBuf>,
+    /// The selected project's note; open whenever a project is selected.
+    note: Option<OpenNote>,
+    /// Unsaved text of notes whose project vanished. Kept apart from `problems`, which each rescan
+    /// replaces, so the only copy of that text stays on screen for the rest of the session.
+    lost_notes: Vec<String>,
     /// The in-memory journal has changes a save has not yet written.
     unsaved: bool,
 }
@@ -46,10 +76,15 @@ impl App {
     /// `import` (the `ableton-timer` store) and is saved straight away, so the import happens once.
     pub fn start(
         layout: Layout,
-        scanner: Box<dyn ProjectScanner>,
-        store: Box<dyn JournalStore>,
+        adapters: Adapters,
         import: impl FnOnce() -> Result<Option<Journal>, LegacyError>,
     ) -> Result<Self, StartError> {
+        let Adapters {
+            scanner,
+            store,
+            notes,
+            clock,
+        } = adapters;
         let journal = if let Some(journal) = store.load()? {
             journal
         } else {
@@ -61,11 +96,15 @@ impl App {
             layout,
             scanner,
             store,
+            notes,
+            clock,
             journal,
             projects: Vec::new(),
             problems: Vec::new(),
             query: ListQuery::default(),
             selected: None,
+            note: None,
+            lost_notes: Vec::new(),
             unsaved: false,
         };
         app.refresh();
@@ -73,8 +112,11 @@ impl App {
     }
 
     /// Rescans the vault and records where each project is now. Problems are kept for display; the
-    /// list still shows everything that could be read.
+    /// list still shows everything that could be read. The open note is saved first, and follows its
+    /// project if the folder moved.
     pub fn refresh(&mut self) {
+        self.save_note_now();
+        let selected_id = self.selected_project().map(|project| project.id);
         let scan = self.scanner.scan(&self.layout);
         let projects = assemble(scan.projects, &self.journal);
         // Duplicated IDs are not recorded: their path would flip between the copies on every scan.
@@ -93,13 +135,36 @@ impl App {
             }
         }
         self.projects = projects;
-        if self
+        let selection_gone = self
             .selected
             .as_ref()
-            .is_some_and(|path| !self.projects.iter().any(|project| &project.path == path))
-        {
-            self.selected = None;
+            .is_some_and(|path| !self.projects.iter().any(|project| &project.path == path));
+        if selection_gone {
+            self.follow_moved_selection(selected_id);
         }
+        self.reread_note();
+    }
+
+    /// The selected project's folder is gone: select it at its new place if the same ID is found
+    /// exactly once, otherwise drop the selection.
+    fn follow_moved_selection(&mut self, id: Option<crate::domain::ids::ProjectId>) {
+        let mut same_id = self
+            .projects
+            .iter()
+            .filter(|project| Some(project.id) == id && project.issue.is_none());
+        if let (Some(moved), None) = (same_id.next(), same_id.next()) {
+            let path = moved.path.clone();
+            self.selected = Some(path.clone());
+            self.move_note(path);
+        } else {
+            self.selected = None;
+            self.drop_note();
+        }
+    }
+
+    fn selected_project(&self) -> Option<&Project> {
+        let path = self.selected.as_ref()?;
+        self.projects.iter().find(|project| &project.path == path)
     }
 
     /// A header click on `column`.
@@ -122,8 +187,18 @@ impl App {
         self.query.text = text;
     }
 
-    /// Selects the project in folder `path` for the detail pane.
+    /// Selects the project in folder `path` for the detail pane and opens its note. The current note
+    /// is saved first; if that fails (or it changed in another editor) the selection stays, so the
+    /// typed text is not lost.
     pub fn select(&mut self, path: PathBuf) {
+        if self.selected.as_ref() == Some(&path) {
+            return;
+        }
+        self.save_note_now();
+        if self.note.as_ref().is_some_and(OpenNote::holds_unsaved_text) {
+            return;
+        }
+        self.open_note(path.clone());
         self.selected = Some(path);
     }
 }

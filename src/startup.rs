@@ -2,10 +2,12 @@
 
 use std::path::{Path, PathBuf};
 
-use crate::app::{App, StartError};
+use crate::app::{Adapters, App, StartError};
+use crate::clock::SystemClock;
 use crate::store::config_file::{ConfigError, load_or_create};
 use crate::store::journal_file::JsonJournalStore;
 use crate::store::legacy::read_legacy;
+use crate::store::notes::FsNotes;
 use crate::vault::FsScanner;
 
 /// Where the app keeps its files.
@@ -68,12 +70,15 @@ pub fn parse_args(mut args: impl Iterator<Item = String>) -> Result<Option<PathB
 pub fn start(paths: &AppPaths) -> Result<App, StartupError> {
     let config = load_or_create(&paths.config, &paths.home)?;
     let legacy_store = config.legacy_store;
-    let app = App::start(
-        config.layout,
-        Box::new(FsScanner),
-        Box::new(JsonJournalStore::new(paths.journal.clone())),
-        || legacy_store.as_deref().map_or(Ok(None), read_legacy),
-    )?;
+    let adapters = Adapters {
+        scanner: Box::new(FsScanner),
+        store: Box::new(JsonJournalStore::new(paths.journal.clone())),
+        notes: Box::new(FsNotes),
+        clock: Box::new(SystemClock),
+    };
+    let app = App::start(config.layout, adapters, || {
+        legacy_store.as_deref().map_or(Ok(None), read_legacy)
+    })?;
     Ok(app)
 }
 

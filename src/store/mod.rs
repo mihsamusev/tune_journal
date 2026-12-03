@@ -5,3 +5,4 @@ pub mod config;
 pub mod config_file;
 pub mod journal_file;
 pub mod legacy;
+pub mod notes;

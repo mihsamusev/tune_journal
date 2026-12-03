@@ -75,6 +75,67 @@ pub struct DetailView {
     pub path: String,
     /// Problem to explain, if any.
     pub issue: Option<String>,
+    /// The project's note.
+    pub note: NoteView,
+}
+
+/// The note editor.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct NoteView {
+    /// The editor's text.
+    pub text: String,
+    /// Why the note is not saved, if it is not; the message to show.
+    pub problem: Option<NoteViewProblem>,
+    /// Shown faintly next to the label; `None` before the first edit and while a problem is shown.
+    pub status: Option<SaveStatus>,
+}
+
+/// Whether the typed text is on disk yet.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SaveStatus {
+    /// Typed text is waiting for the pause before saving.
+    Unsaved,
+    /// The last edit has been written.
+    Saved,
+}
+
+impl SaveStatus {
+    /// The word shown.
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Unsaved => "Unsaved",
+            Self::Saved => "Saved",
+        }
+    }
+}
+
+impl NoteView {
+    /// False when the file could not be read: typing would overwrite text nobody has seen.
+    pub fn editable(&self) -> bool {
+        !matches!(self.problem, Some(NoteViewProblem::Unreadable(_)))
+    }
+}
+
+/// A note problem with its message.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum NoteViewProblem {
+    /// The file cannot be read; the editor is read-only.
+    Unreadable(String),
+    /// The file changed in another editor: offer overwrite or reload.
+    ChangedOnDisk(String),
+    /// Saving failed and is retried.
+    SaveFailed(String),
+}
+
+impl NoteViewProblem {
+    /// The message to show.
+    pub fn message(&self) -> &str {
+        match self {
+            Self::Unreadable(message)
+            | Self::ChangedOnDisk(message)
+            | Self::SaveFailed(message) => message,
+        }
+    }
 }
 
 impl App {
@@ -112,12 +173,17 @@ impl App {
                 if summary.count == 1 { "" } else { "s" },
                 summary.total
             ),
-            problems: self.problems.clone(),
+            problems: self
+                .problems
+                .iter()
+                .chain(&self.lost_notes)
+                .cloned()
+                .collect(),
             detail: self
                 .selected
                 .as_ref()
                 .and_then(|path| self.projects.iter().find(|project| &project.path == path))
-                .map(|project| detail(project, time_zone)),
+                .map(|project| detail(project, self.note_view(), time_zone)),
         }
     }
 
@@ -134,7 +200,7 @@ impl App {
     }
 }
 
-fn detail(project: &Project, time_zone: &TimeZone) -> DetailView {
+fn detail(project: &Project, note: NoteView, time_zone: &TimeZone) -> DetailView {
     DetailView {
         name: project.name.clone(),
         category: project.category.label(),
@@ -142,6 +208,7 @@ fn detail(project: &Project, time_zone: &TimeZone) -> DetailView {
         last_edited: format_date(project.last_edited, time_zone),
         path: project.path.display().to_string(),
         issue: project.issue.as_ref().map(issue_text),
+        note,
     }
 }
 

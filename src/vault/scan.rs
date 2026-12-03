@@ -16,7 +16,7 @@ use super::{MARKER_FILE, ProjectScanner, Scan, ScanProblem};
 use crate::domain::category::{Category, Layout};
 use crate::domain::ids::ProjectId;
 use crate::domain::project::ScannedProject;
-use crate::store::atomic::write_atomic;
+use crate::store::atomic::write_atomic_in_existing_folder;
 
 /// Scans the real filesystem.
 #[derive(Debug, Clone, Copy, Default)]
@@ -124,7 +124,7 @@ fn read_or_create_marker(folder: &Path) -> Result<ProjectId, ScanProblem> {
 
 fn create_marker(path: &Path) -> Result<ProjectId, ScanProblem> {
     let id = ProjectId::random();
-    write_atomic(path, format!("{id}\n").as_bytes())
+    write_atomic_in_existing_folder(path, format!("{id}\n").as_bytes())
         .map_err(|source| io_problem("cannot write marker", path, source))?;
     Ok(id)
 }

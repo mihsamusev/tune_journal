@@ -7,13 +7,13 @@ use egui_kittest::kittest::Queryable;
 use egui_kittest::{Harness, HarnessBuilder};
 use jiff::tz::TimeZone;
 
-use super::{gained_focus, list, setup};
-use crate::app::App;
+use super::{list, setup, window_events};
+use crate::app::{Adapters, App};
 use crate::domain::category::Category;
 use crate::domain::ids::Seconds;
 use crate::domain::journal::{Journal, ProjectRecord};
 use crate::domain::listing::{SortColumn, SortDirection};
-use crate::testing::{FakeScanner, FakeStore, found, id, layout};
+use crate::testing::{FakeNotes, FakeScanner, FakeStore, adapters, found, id, layout};
 use crate::vault::ProjectScanner;
 
 const DEC_3_2025_14_02: i64 = 1_764_770_520;
@@ -57,12 +57,21 @@ fn sample_scanner() -> FakeScanner {
 }
 
 fn app_over(scanner: impl ProjectScanner + 'static) -> App {
-    App::start(
-        layout(),
-        Box::new(scanner),
-        Box::new(FakeStore::default()),
-        || Ok(Some(imported(&[(1, 45_600), (2, 15_300), (3, 111_720)]))),
-    )
+    start(adapters(scanner, FakeStore::default()))
+}
+
+/// The sample vault with `notes` as its note files.
+fn app_with_notes(notes: &FakeNotes) -> App {
+    start(Adapters {
+        notes: Box::new(notes.clone()),
+        ..adapters(sample_scanner(), FakeStore::default())
+    })
+}
+
+fn start(adapters: Adapters) -> App {
+    App::start(layout(), adapters, || {
+        Ok(Some(imported(&[(1, 45_600), (2, 15_300), (3, 111_720)])))
+    })
     .unwrap()
 }
 
@@ -191,20 +200,90 @@ fn a_project_with_a_problem_is_marked() {
     assert_eq!(harness.query_all_by_label("! summoner copy").count(), 1);
 }
 
+/// The sample window with `notes` as the note files, "summoner" selected.
+fn window_with_notes(notes: &FakeNotes) -> Harness<'static, App> {
+    let mut app = app_with_notes(notes);
+    app.select(SUMMONER.into());
+    harness(Harness::builder(), app)
+}
+
+const SUMMONER: &str = "/vault/__released/summoner";
+
 #[test]
-fn the_vault_is_rescanned_only_when_the_window_comes_to_the_front() {
-    let cases = [
-        (false, true, true),
-        (true, true, false),
-        (true, false, false),
-        (false, false, false),
-    ];
-    for (was_focused, focused, rescan) in cases {
-        assert_eq!(
-            gained_focus(was_focused, focused),
-            rescan,
-            "{was_focused} -> {focused}"
-        );
+fn typing_in_the_notes_field_edits_the_note() {
+    let mut harness = window_with_notes(&FakeNotes::default());
+    harness.get_by_label("Notes").focus();
+    harness.run();
+    harness.get_by_label("Notes").type_text("vocal chop");
+    harness.run();
+    harness.state_mut().save_note_now();
+    assert_eq!(
+        harness
+            .state()
+            .view(&TimeZone::UTC)
+            .detail
+            .unwrap()
+            .note
+            .text,
+        "vocal chop"
+    );
+}
+
+#[test]
+fn a_note_changed_elsewhere_offers_overwrite_and_reload() {
+    let notes = FakeNotes::default();
+    let mut harness = window_with_notes(&notes);
+    harness.state_mut().edit_note("mine".into());
+    notes.put(SUMMONER, "theirs");
+    harness.state_mut().save_note_now();
+    harness.run();
+    harness.get_by_label("Overwrite").click();
+    harness.run();
+    assert_eq!(notes.get(SUMMONER).as_deref(), Some("mine"));
+    assert_eq!(harness.query_all_by_label("Reload").count(), 0);
+}
+
+#[test]
+fn the_vault_is_rescanned_once_when_the_window_comes_to_the_front() {
+    let scanner = sample_scanner();
+    let mut app = app_over(scanner.clone());
+    scanner.0.borrow_mut().push(found(
+        4,
+        "new idea Project",
+        Category::InProgress,
+        DEC_3_2025_14_02,
+    ));
+    window_events(&mut app, true, true, false);
+    assert_eq!(
+        app.view(&TimeZone::UTC).rows.len(),
+        3,
+        "rescanned while staying in front"
+    );
+    window_events(&mut app, false, true, false);
+    assert_eq!(app.view(&TimeZone::UTC).rows.len(), 4);
+}
+
+#[test]
+fn leaving_the_window_saves_the_note_without_waiting() {
+    let notes = FakeNotes::default();
+    let mut app = app_with_notes(&notes);
+    app.select(SUMMONER.into());
+    app.edit_note("vocal chop".into());
+    window_events(&mut app, true, false, false);
+    assert_eq!(notes.get(SUMMONER).as_deref(), Some("vocal chop"));
+}
+
+#[test]
+fn closing_saves_the_note_or_is_cancelled_while_it_cannot_be_saved() {
+    for fail in [false, true] {
+        let notes = FakeNotes::default();
+        let mut app = app_with_notes(&notes);
+        app.select(SUMMONER.into());
+        app.edit_note("vocal chop".into());
+        notes.fail_writes.set(fail);
+        let cancelled = window_events(&mut app, true, true, true);
+        let saved = notes.get(SUMMONER).is_some();
+        assert_eq!((cancelled, saved), (fail, !fail), "save fails: {fail}");
     }
 }
 
@@ -270,5 +349,29 @@ mod images {
         app.select("/vault/__released/summoner copy".into());
         let mut harness = harness(rendering(), app);
         snapshot(&mut harness, "problems_are_shown_in_red");
+    }
+
+    /// The note conflict: typed text kept, the problem in red, overwrite and reload offered.
+    #[test]
+    fn note_changed_in_another_editor() {
+        let notes = FakeNotes::default();
+        notes.put(SUMMONER, "drop needs a riser");
+        let mut app = app_with_notes(&notes);
+        app.select(SUMMONER.into());
+        app.edit_note("drop needs a riser\n- sidechain the pad".into());
+        notes.put(SUMMONER, "drop needs a riser, try white noise");
+        app.save_note_now();
+        let mut harness = harness(rendering(), app);
+        snapshot(&mut harness, "note_changed_in_another_editor");
+    }
+
+    /// The faint save status above the editor, while typing.
+    #[test]
+    fn note_being_typed_is_marked_unsaved() {
+        let mut app = app_with_notes(&FakeNotes::default());
+        app.select(SUMMONER.into());
+        app.edit_note("drop needs a riser".into());
+        let mut harness = harness(rendering(), app);
+        snapshot(&mut harness, "note_being_typed_is_marked_unsaved");
     }
 }

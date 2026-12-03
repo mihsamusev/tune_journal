@@ -4,7 +4,7 @@ use eframe::egui::{self, Align, Frame, Label, Layout, Margin, Panel, RichText, S
 use egui_extras::{Column, TableBuilder};
 
 use super::palette;
-use crate::app::{App, DetailView, ListView, RowView};
+use crate::app::{App, DetailView, ListView, NoteView, NoteViewProblem, RowView};
 use crate::domain::listing::{SortColumn, SortDirection};
 
 const ROW_HEIGHT: f32 = 22.0;
@@ -34,7 +34,7 @@ pub fn show(ui: &mut egui::Ui, app: &mut App, view: &ListView) {
                 .fill(palette::DETAIL)
                 .inner_margin(Margin::same(12)),
         )
-        .show(ui, |ui| detail(ui, view.detail.as_ref()));
+        .show(ui, |ui| detail(ui, app, view.detail.as_ref()));
     egui::CentralPanel::default_margins()
         .frame(
             Frame::new()
@@ -151,7 +151,7 @@ fn cells(table_row: &mut egui_extras::TableRow<'_, '_>, row: &RowView) {
     }
 }
 
-fn detail(ui: &mut egui::Ui, detail: Option<&DetailView>) {
+fn detail(ui: &mut egui::Ui, app: &mut App, detail: Option<&DetailView>) {
     let Some(detail) = detail else {
         ui.label(RichText::new("Select a project").color(palette::TEXT_DIM));
         return;
@@ -175,5 +175,48 @@ fn detail(ui: &mut egui::Ui, detail: Option<&DetailView>) {
     if let Some(issue) = &detail.issue {
         ui.add_space(8.0);
         ui.add(Label::new(RichText::new(issue).color(palette::ERROR)).wrap());
+    }
+    ui.add_space(12.0);
+    note(ui, app, &detail.note);
+}
+
+/// The note editor. Every change goes to the controller, which decides when to save.
+fn note(ui: &mut egui::Ui, app: &mut App, note: &NoteView) {
+    let label = ui
+        .horizontal(|ui| {
+            let label = ui.label(RichText::new("Notes").color(palette::TEXT_DIM));
+            if let Some(status) = note.status {
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    ui.label(
+                        RichText::new(status.label())
+                            .color(palette::TEXT_DIM)
+                            .small(),
+                    );
+                });
+            }
+            label
+        })
+        .inner;
+    if let Some(problem) = &note.problem {
+        ui.add(Label::new(RichText::new(problem.message()).color(palette::ERROR)).wrap());
+    }
+    if matches!(note.problem, Some(NoteViewProblem::ChangedOnDisk(_))) {
+        ui.horizontal(|ui| {
+            if ui.button("Overwrite").clicked() {
+                app.overwrite_note();
+            }
+            if ui.button("Reload").clicked() {
+                app.reload_note();
+            }
+        });
+    }
+    let mut text = note.text.clone();
+    let editor = TextEdit::multiline(&mut text)
+        .interactive(note.editable())
+        .desired_width(f32::INFINITY)
+        .desired_rows(16);
+    let response = ui.add(editor).labelled_by(label.id);
+    if response.changed() {
+        app.edit_note(text);
     }
 }
