@@ -1,0 +1,235 @@
+//! Which projects the list shows, in what order (design 5).
+
+use std::cmp::Ordering;
+
+use super::category::Category;
+use super::ids::Seconds;
+use super::project::Project;
+
+/// A list column that can be sorted on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SortColumn {
+    /// Display name, case-insensitive.
+    Name,
+    /// Category, in [`Category::ALL`] order.
+    Category,
+    /// Total time spent.
+    TimeSpent,
+    /// Newest `.als` modification time.
+    LastEdited,
+}
+
+impl SortColumn {
+    /// Direction a column starts in when first clicked: text ascending, quantities biggest first.
+    const fn natural_direction(self) -> SortDirection {
+        match self {
+            Self::Name | Self::Category => SortDirection::Ascending,
+            Self::TimeSpent | Self::LastEdited => SortDirection::Descending,
+        }
+    }
+}
+
+/// Sort order.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SortDirection {
+    /// Smallest first.
+    Ascending,
+    /// Biggest first.
+    Descending,
+}
+
+/// The list's filter and sort state.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ListQuery {
+    /// Show only this category; `None` shows all.
+    pub category: Option<Category>,
+    /// Show only names containing this text, case-insensitive.
+    pub text: String,
+    /// Column sorted on.
+    pub column: SortColumn,
+    /// Its direction.
+    pub direction: SortDirection,
+}
+
+impl Default for ListQuery {
+    /// All projects, last edited first, as `ableton-timer` listed them.
+    fn default() -> Self {
+        Self {
+            category: None,
+            text: String::new(),
+            column: SortColumn::LastEdited,
+            direction: SortDirection::Descending,
+        }
+    }
+}
+
+impl ListQuery {
+    /// A header click: the same column flips direction, another column starts in its natural one.
+    pub fn sort_by(&mut self, column: SortColumn) {
+        if self.column == column {
+            self.direction = match self.direction {
+                SortDirection::Ascending => SortDirection::Descending,
+                SortDirection::Descending => SortDirection::Ascending,
+            };
+        } else {
+            self.column = column;
+            self.direction = column.natural_direction();
+        }
+    }
+
+    /// The projects to show, filtered and sorted. Ties break by name so the order is stable.
+    pub fn apply<'a>(&self, projects: &'a [Project]) -> Vec<&'a Project> {
+        let needle = self.text.trim().to_lowercase();
+        let mut shown: Vec<&Project> = projects
+            .iter()
+            .filter(|project| {
+                self.category
+                    .is_none_or(|category| project.category == category)
+            })
+            .filter(|project| needle.is_empty() || project.name.to_lowercase().contains(&needle))
+            .collect();
+        shown.sort_by(|a, b| self.compare(a, b).then_with(|| compare_names(a, b)));
+        shown
+    }
+
+    fn compare(&self, a: &Project, b: &Project) -> Ordering {
+        let ordering = match self.column {
+            SortColumn::Name => compare_names(a, b),
+            SortColumn::Category => a.category.cmp(&b.category),
+            SortColumn::TimeSpent => a.time_spent.cmp(&b.time_spent),
+            // A project with no date counts as oldest.
+            SortColumn::LastEdited => a.last_edited.cmp(&b.last_edited),
+        };
+        match self.direction {
+            SortDirection::Ascending => ordering,
+            SortDirection::Descending => ordering.reverse(),
+        }
+    }
+}
+
+fn compare_names(a: &Project, b: &Project) -> Ordering {
+    a.name.to_lowercase().cmp(&b.name.to_lowercase())
+}
+
+/// Count and total time of a set of projects, for the footer and the category tabs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Summary {
+    /// Number of projects.
+    pub count: usize,
+    /// Their combined time.
+    pub total: Seconds,
+}
+
+impl Summary {
+    /// Summarises the given projects.
+    pub fn of<'a>(projects: impl IntoIterator<Item = &'a Project>) -> Self {
+        projects
+            .into_iter()
+            .fold(Self::default(), |summary, project| Self {
+                count: summary.count + 1,
+                total: summary.total + project.time_spent,
+            })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::domain::ids::ProjectId;
+    use jiff::Timestamp;
+
+    fn project(name: &str, category: Category, minutes: u64, edited: Option<i64>) -> Project {
+        Project {
+            id: ProjectId::random(),
+            name: name.to_owned(),
+            path: name.into(),
+            category,
+            last_edited: edited.map(|second| Timestamp::from_second(second).unwrap()),
+            time_spent: Seconds::new(minutes * 60),
+            issue: None,
+        }
+    }
+
+    fn fixture() -> Vec<Project> {
+        vec![
+            project("orc clouds", Category::InProgress, 760, Some(300)),
+            project("Summoner", Category::Released, 1_862, Some(100)),
+            project("last 2 neurons", Category::InProgress, 255, Some(200)),
+            project("no sets", Category::Done, 0, None),
+        ]
+    }
+
+    fn names(projects: &[&Project]) -> Vec<String> {
+        projects.iter().map(|p| p.name.clone()).collect()
+    }
+
+    #[test]
+    fn default_order_is_last_edited_first_with_undated_projects_last() {
+        let projects = fixture();
+        let shown = ListQuery::default().apply(&projects);
+        assert_eq!(
+            names(&shown),
+            ["orc clouds", "last 2 neurons", "Summoner", "no sets"]
+        );
+    }
+
+    #[test]
+    fn sort_by_each_column_in_its_natural_direction() {
+        let projects = fixture();
+        let cases = [
+            (
+                SortColumn::Name,
+                ["last 2 neurons", "no sets", "orc clouds", "Summoner"],
+            ),
+            (
+                SortColumn::Category,
+                ["last 2 neurons", "orc clouds", "no sets", "Summoner"],
+            ),
+            (
+                SortColumn::TimeSpent,
+                ["Summoner", "orc clouds", "last 2 neurons", "no sets"],
+            ),
+        ];
+        for (column, expected) in cases {
+            let mut query = ListQuery::default();
+            query.sort_by(column);
+            assert_eq!(names(&query.apply(&projects)), expected, "{column:?}");
+        }
+    }
+
+    #[test]
+    fn clicking_the_sorted_column_again_reverses_it() {
+        let projects = fixture();
+        let mut query = ListQuery::default();
+        query.sort_by(SortColumn::LastEdited);
+        assert_eq!(query.direction, SortDirection::Ascending);
+        assert_eq!(
+            names(&query.apply(&projects)),
+            ["no sets", "Summoner", "last 2 neurons", "orc clouds"]
+        );
+    }
+
+    #[test]
+    fn category_and_text_filters_combine() {
+        let projects = fixture();
+        let query = ListQuery {
+            category: Some(Category::InProgress),
+            text: " CLOUD".to_owned(),
+            ..ListQuery::default()
+        };
+        assert_eq!(names(&query.apply(&projects)), ["orc clouds"]);
+    }
+
+    #[test]
+    fn summary_counts_projects_and_adds_their_time() {
+        let projects = fixture();
+        let summary = Summary::of(&projects);
+        assert_eq!(
+            summary,
+            Summary {
+                count: 4,
+                total: Seconds::new((760 + 1_862 + 255) * 60)
+            }
+        );
+    }
+}

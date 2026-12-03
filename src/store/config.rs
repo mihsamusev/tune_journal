@@ -1,0 +1,161 @@
+//! The config file's format and its parsing into a [`Config`] (design 4). Reading the file lives in
+//! [`super::config_file`].
+
+use std::path::{Path, PathBuf};
+
+use serde::Deserialize;
+
+use crate::domain::category::{Category, Layout, LayoutError};
+
+/// Written on first run when no config exists.
+pub const DEFAULT_CONFIG: &str = r#"{
+  "version": 1,
+  "vault_root": "~/Music/Ableton/Projects",
+  "categories": {
+    "in_progress": ["__in_progress"],
+    "done": ["__done"],
+    "released": ["__released"]
+  },
+  "legacy_store": "~/Library/Application Support/ableton-timer/store.json"
+}
+"#;
+
+const VERSION: u32 = 1;
+
+/// The validated config.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Config {
+    /// Vault root and stage folders per category.
+    pub layout: Layout,
+    /// `ableton-timer`'s store, imported once on first run.
+    pub legacy_store: Option<PathBuf>,
+}
+
+/// Fields unknown to this build (e.g. `bounce_patterns`, added later) are ignored.
+#[derive(Debug, Deserialize)]
+struct RawConfig {
+    version: u32,
+    vault_root: String,
+    categories: RawCategories,
+    #[serde(default)]
+    legacy_store: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+struct RawCategories {
+    in_progress: Vec<String>,
+    done: Vec<String>,
+    released: Vec<String>,
+}
+
+/// Parses config text. A leading `~` in a path means `home`.
+pub fn parse_config(text: &str, home: &Path) -> Result<Config, ConfigParseError> {
+    let raw: RawConfig = serde_json::from_str(text).map_err(ConfigParseError::Json)?;
+    if raw.version != VERSION {
+        return Err(ConfigParseError::UnsupportedVersion(raw.version));
+    }
+    let layout = Layout::new(
+        expand_home(&raw.vault_root, home),
+        &[
+            (Category::InProgress, raw.categories.in_progress),
+            (Category::Done, raw.categories.done),
+            (Category::Released, raw.categories.released),
+        ],
+    )?;
+    Ok(Config {
+        layout,
+        legacy_store: raw.legacy_store.map(|path| expand_home(&path, home)),
+    })
+}
+
+fn expand_home(path: &str, home: &Path) -> PathBuf {
+    if path == "~" {
+        home.to_owned()
+    } else if let Some(rest) = path.strip_prefix("~/") {
+        home.join(rest)
+    } else {
+        PathBuf::from(path)
+    }
+}
+
+/// Config text that cannot be used.
+#[derive(Debug, thiserror::Error)]
+pub enum ConfigParseError {
+    /// Not valid JSON, or a field is missing or has the wrong type.
+    #[error("invalid config JSON: {0}")]
+    Json(#[source] serde_json::Error),
+    /// Written for another version of the app.
+    #[error("config version {0} is not supported (expected {VERSION})")]
+    UnsupportedVersion(u32),
+    /// The category mapping is unusable.
+    #[error(transparent)]
+    Layout(#[from] LayoutError),
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const HOME: &str = "/Users/me";
+
+    #[test]
+    fn default_config_parses_with_home_expanded() {
+        let config = parse_config(DEFAULT_CONFIG, Path::new(HOME)).unwrap();
+        assert_eq!(
+            config.layout.root(),
+            Path::new("/Users/me/Music/Ableton/Projects")
+        );
+        assert_eq!(
+            config.legacy_store.as_deref(),
+            Some(Path::new(
+                "/Users/me/Library/Application Support/ableton-timer/store.json"
+            ))
+        );
+    }
+
+    #[test]
+    fn paths_without_tilde_are_kept_as_written() {
+        let cases = [
+            ("/abs/vault", "/abs/vault"),
+            ("~", HOME),
+            ("~other/x", "~other/x"),
+        ];
+        for (written, expected) in cases {
+            assert_eq!(
+                expand_home(written, Path::new(HOME)),
+                Path::new(expected),
+                "{written}"
+            );
+        }
+    }
+
+    #[test]
+    fn legacy_store_is_optional_and_unknown_fields_are_ignored() {
+        let text = r#"{"version": 1, "vault_root": "/v", "bounce_patterns": [],
+            "categories": {"in_progress": ["a"], "done": ["b"], "released": ["c"]}}"#;
+        let config = parse_config(text, Path::new(HOME)).unwrap();
+        assert_eq!(config.legacy_store, None);
+    }
+
+    #[test]
+    fn errors_say_what_is_wrong() {
+        let cases = [
+            (r#"{"version": 2}"#.to_owned(), "missing field"),
+            (
+                DEFAULT_CONFIG.replace("\"version\": 1", "\"version\": 2"),
+                "config version 2 is not supported (expected 1)",
+            ),
+            (
+                DEFAULT_CONFIG.replace("[\"__done\"]", "[]"),
+                "category \"done\" lists no folder",
+            ),
+        ];
+        for (text, message) in cases {
+            let error = parse_config(&text, Path::new(HOME)).unwrap_err();
+            assert!(
+                error.to_string().contains(message),
+                "{error} should mention {message}"
+            );
+        }
+    }
+}

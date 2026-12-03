@@ -1,0 +1,89 @@
+---
+source: src/app/tests.rs
+expression: "app.view(&TimeZone::UTC)"
+---
+ListView {
+    tabs: [
+        TabView {
+            category: None,
+            label: "All 3",
+            active: true,
+        },
+        TabView {
+            category: Some(
+                InProgress,
+            ),
+            label: "In progress 1",
+            active: false,
+        },
+        TabView {
+            category: Some(
+                Done,
+            ),
+            label: "Done 0",
+            active: false,
+        },
+        TabView {
+            category: Some(
+                Released,
+            ),
+            label: "Released 2",
+            active: false,
+        },
+    ],
+    rows: [
+        RowView {
+            id: ProjectId(
+                00000000-0000-0000-0000-000000000001,
+            ),
+            name: "orc clouds",
+            category: "In progress",
+            time_spent: "12:40",
+            last_edited: "03.12.25 14:02",
+            issue: None,
+            selected: true,
+        },
+        RowView {
+            id: ProjectId(
+                00000000-0000-0000-0000-000000000002,
+            ),
+            name: "summoner",
+            category: "Released",
+            time_spent: "00:00",
+            last_edited: "11.11.25 09:30",
+            issue: Some(
+                "Same ID as /vault/__released/summoner copy: copied project? Delete .ableton-timer-id from one of them.",
+            ),
+            selected: false,
+        },
+        RowView {
+            id: ProjectId(
+                00000000-0000-0000-0000-000000000002,
+            ),
+            name: "summoner copy",
+            category: "Released",
+            time_spent: "00:00",
+            last_edited: "14.11.23 22:13",
+            issue: Some(
+                "Same ID as /vault/__released/summoner: copied project? Delete .ableton-timer-id from one of them.",
+            ),
+            selected: false,
+        },
+    ],
+    sort: (
+        LastEdited,
+        Descending,
+    ),
+    footer: "3 projects · 12:40 total",
+    problems: [],
+    detail: Some(
+        DetailView {
+            name: "orc clouds",
+            category: "In progress",
+            time_spent: "12:40",
+            last_edited: "03.12.25 14:02",
+            path: "/vault/__in_progress/orc clouds Project",
+            issue: None,
+        },
+    ),
+}

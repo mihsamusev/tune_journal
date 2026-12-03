@@ -1,0 +1,125 @@
+//! Identity and quantity newtypes (T1).
+
+use std::fmt;
+use std::iter::Sum;
+use std::ops::Add;
+
+use serde::{Deserialize, Serialize};
+use uuid::Uuid;
+
+/// A project's identity: the UUID in its `.ableton-timer-id` marker. It follows the folder when the
+/// folder moves, so time is keyed by it rather than by path.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct ProjectId(Uuid);
+
+impl ProjectId {
+    /// A fresh random ID for a project that has no marker yet.
+    pub fn random() -> Self {
+        Self(Uuid::new_v4())
+    }
+
+    /// Parses marker or store text, ignoring surrounding whitespace.
+    pub fn parse(text: &str) -> Result<Self, InvalidProjectId> {
+        Uuid::parse_str(text.trim())
+            .map(Self)
+            .map_err(|source| InvalidProjectId {
+                text: text.trim().to_owned(),
+                source,
+            })
+    }
+}
+
+impl fmt::Display for ProjectId {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        self.0.hyphenated().fmt(f)
+    }
+}
+
+/// Text that is not a UUID where a project ID was expected.
+#[derive(Debug, thiserror::Error)]
+#[error("{text:?} is not a project ID (UUID)")]
+pub struct InvalidProjectId {
+    text: String,
+    source: uuid::Error,
+}
+
+/// A whole number of seconds spent on a project.
+#[derive(
+    Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize,
+)]
+#[serde(transparent)]
+pub struct Seconds(u64);
+
+impl Seconds {
+    /// Wraps a count of seconds.
+    pub const fn new(seconds: u64) -> Self {
+        Self(seconds)
+    }
+
+    /// The count of seconds.
+    pub const fn get(self) -> u64 {
+        self.0
+    }
+}
+
+impl Add for Seconds {
+    type Output = Self;
+
+    fn add(self, other: Self) -> Self {
+        Self(self.0.saturating_add(other.0))
+    }
+}
+
+impl Sum for Seconds {
+    fn sum<I: Iterator<Item = Self>>(iter: I) -> Self {
+        iter.fold(Self::default(), Add::add)
+    }
+}
+
+/// `hh:mm`, as `ableton-timer` printed it; hours grow past two digits.
+impl fmt::Display for Seconds {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let minutes = self.0 / 60;
+        write!(f, "{:02}:{:02}", minutes / 60, minutes % 60)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn project_id_parses_marker_text_with_trailing_newline() {
+        let id = ProjectId::parse("3f2a0c1e-8b7d-4e6f-9a0b-1c2d3e4f5a6b\n").unwrap();
+        assert_eq!(id.to_string(), "3f2a0c1e-8b7d-4e6f-9a0b-1c2d3e4f5a6b");
+    }
+
+    #[test]
+    fn project_id_rejects_non_uuid_text() {
+        let error = ProjectId::parse("not-a-uuid").unwrap_err();
+        assert_eq!(
+            error.to_string(),
+            "\"not-a-uuid\" is not a project ID (UUID)"
+        );
+    }
+
+    #[test]
+    fn seconds_display_as_hours_and_minutes() {
+        let cases = [
+            (0, "00:00"),
+            (59, "00:00"),
+            (3_660, "01:01"),
+            (360_000, "100:00"),
+        ];
+        for (seconds, shown) in cases {
+            assert_eq!(Seconds::new(seconds).to_string(), shown, "{seconds}s");
+        }
+    }
+
+    #[test]
+    fn seconds_sum_saturates_instead_of_overflowing() {
+        let total: Seconds = [Seconds::new(u64::MAX), Seconds::new(1)].into_iter().sum();
+        assert_eq!(total, Seconds::new(u64::MAX));
+    }
+}

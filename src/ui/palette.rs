@@ -1,0 +1,69 @@
+//! Colours of Live 12's default theme (Default Dark Neutral Medium), and the bundled font (design 5.3).
+
+use eframe::egui::{Color32, FontData, FontDefinitions, FontFamily, Stroke, Visuals};
+
+/// `Desktop`: window background.
+pub const WINDOW: Color32 = Color32::from_rgb(0x2a, 0x2a, 0x2a);
+/// `SurfaceArea`: list background.
+pub const SURFACE: Color32 = Color32::from_rgb(0x24, 0x24, 0x24);
+/// `DetailViewBackground`: detail pane.
+pub const DETAIL: Color32 = Color32::from_rgb(0x3e, 0x3e, 0x3e);
+/// `ControlForeground`: text.
+pub const TEXT: Color32 = Color32::from_rgb(0xb5, 0xb5, 0xb5);
+/// `TextDisabled` / `SelectionFrame`: secondary text, focus outline.
+pub const TEXT_DIM: Color32 = Color32::from_rgb(0x75, 0x75, 0x75);
+/// `ControlBackground`: widgets and text fields.
+pub const CONTROL: Color32 = Color32::from_rgb(0x1e, 0x1e, 0x1e);
+/// `SurfaceHighlight`: hovered rows and widgets.
+pub const HIGHLIGHT: Color32 = Color32::from_rgb(0x46, 0x46, 0x46);
+/// `ChosenDefault`: Live's orange, for selection and active controls.
+pub const ACCENT: Color32 = Color32::from_rgb(0xff, 0xad, 0x56);
+/// `ChosenRecord`: errors.
+pub const ERROR: Color32 = Color32::from_rgb(0xff, 0x55, 0x59);
+
+const INTER: &[u8] = include_bytes!("../../assets/fonts/Inter-Regular.ttf");
+
+/// Dark visuals in the palette's colours.
+pub fn visuals() -> Visuals {
+    let mut visuals = Visuals::dark();
+    visuals.override_text_color = Some(TEXT);
+    visuals.panel_fill = WINDOW;
+    visuals.window_fill = WINDOW;
+    visuals.extreme_bg_color = CONTROL;
+    visuals.faint_bg_color = SURFACE;
+    visuals.selection.bg_fill = ACCENT.gamma_multiply(0.35);
+    visuals.selection.stroke = Stroke::new(1.0, ACCENT);
+    visuals.hyperlink_color = ACCENT;
+    visuals.error_fg_color = ERROR;
+    visuals.warn_fg_color = ACCENT;
+
+    let widgets = &mut visuals.widgets;
+    widgets.noninteractive.bg_fill = WINDOW;
+    widgets.noninteractive.weak_bg_fill = WINDOW;
+    widgets.noninteractive.fg_stroke = Stroke::new(1.0, TEXT);
+    widgets.noninteractive.bg_stroke = Stroke::new(1.0, CONTROL);
+    widgets.inactive.bg_fill = CONTROL;
+    widgets.inactive.weak_bg_fill = CONTROL;
+    widgets.inactive.fg_stroke = Stroke::new(1.0, TEXT);
+    widgets.hovered.bg_fill = HIGHLIGHT;
+    widgets.hovered.weak_bg_fill = HIGHLIGHT;
+    widgets.hovered.bg_stroke = Stroke::new(1.0, TEXT_DIM);
+    widgets.active.bg_fill = HIGHLIGHT;
+    widgets.active.weak_bg_fill = HIGHLIGHT;
+    widgets.active.bg_stroke = Stroke::new(1.0, ACCENT);
+    widgets.open.bg_fill = HIGHLIGHT;
+    widgets.open.weak_bg_fill = HIGHLIGHT;
+    visuals
+}
+
+/// Inter as the only font, proportional and monospace (no egui default fonts are compiled in).
+pub fn fonts() -> FontDefinitions {
+    let mut fonts = FontDefinitions::empty();
+    fonts
+        .font_data
+        .insert("Inter".to_owned(), FontData::from_static(INTER).into());
+    for family in [FontFamily::Proportional, FontFamily::Monospace] {
+        fonts.families.insert(family, vec!["Inter".to_owned()]);
+    }
+    fonts
+}
