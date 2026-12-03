@@ -22,7 +22,7 @@ while IFS= read -r f; do
   done
 done < <(git diff --name-only "$base"...HEAD)
 
-if (( ${#hits[@]:-0} == 0 )); then echo "No quality-gate files changed."; exit 0; fi
+if (( ${#hits[@]} == 0 )); then echo "No quality-gate files changed."; exit 0; fi
 
 printf 'Quality-gate files changed:\n'; printf '  %s\n' "${hits[@]}"
 if jq -e 'index("gate-change")' <<<"${PR_LABELS:-[]}" >/dev/null; then
