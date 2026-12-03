@@ -13,7 +13,9 @@ Single source of truth for how code and tests are written. `CLAUDE.md` imports i
 Reviewers skip **[lint]**, **[script]** and **[ci]** rules: if the tools pass, those rules hold.
 Editing these tools, this file, `CLAUDE.md`, `.cargo/` or Claude settings with Write/Edit needs the user's approval
 (Claude `PreToolUse` guard), as do shell commands that switch the gate off (`hooksPath`, `--no-verify`,
-`disableAllHooks`). Shell edits of guarded files are not intercepted; CI is the backstop. `check.sh`
+`disableAllHooks`). Shell edits of guarded files are not intercepted locally; the backstop is the `Gate`
+workflow: a PR that touches any path in `scripts/check-gate-paths.txt` (Cargo.toml: only `[lints]`) fails
+until the user adds the `gate-change` label after reviewing those diffs. `check.sh`
 fails if rustflags are set in `.cargo/config*` or the environment, so lints can't be overridden there.
 
 **Escape hatch.** A rule may be broken locally with `#[expect(clippy::lint, reason = "...")]`

@@ -15,12 +15,17 @@ import re
 import sys
 from pathlib import Path
 
-GUARDED = (
-    "clippy.toml", ".clippy.toml", "deny.toml", "rust-toolchain", ".cargo/",
-    "CLAUDE.md", "docs/rust-guidelines.md",
-    ".claude/settings.json", ".claude/settings.local.json", ".claude/agents/",
-    ".claude/hooks/", ".claude/commands/", ".githooks/", ".github/workflows/", "scripts/check",
-)
+PATHS_FILE = "scripts/check-gate-paths.txt"  # shared with CI (scripts/check-gate-changes.sh)
+
+
+def guarded_paths(root):
+    lines = (root / PATHS_FILE).read_text().splitlines()
+    return [l.strip() for l in lines if l.strip() and not l.lstrip().startswith("#")]
+
+
+def is_guarded(rel, paths):
+    return any(rel == g or (g.endswith("/") and rel.startswith(g)) for g in paths)
+
 DISABLES_GATE = re.compile(r"\bhooksPath\b|--no-verify\b|\bdisableAllHooks\b")
 
 
@@ -63,12 +68,13 @@ def check_file(root, tool_input):
         rel = file_path.resolve().relative_to(root.resolve()).as_posix()
     except ValueError:
         return
-    if any(rel == g or rel.startswith(g) for g in GUARDED):
-        ask(f"{rel} is part of the quality gate. Approve only if changing the rules is intended.")
     if rel == "Cargo.toml":
         current, new = proposed_cargo_toml(root / rel, tool_input)
         if lints_section(current) != lints_section(new):
             ask("This edit changes Cargo.toml [lints]. Approve only if changing the lint rules is intended.")
+        return
+    if is_guarded(rel, guarded_paths(root)):
+        ask(f"{rel} is part of the quality gate. Approve only if changing the rules is intended.")
 
 
 def main():

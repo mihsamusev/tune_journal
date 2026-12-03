@@ -6,7 +6,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 base=$1
 
-lints() { sed -n '/^\[lints/,/^\[[^l]/p' | grep -v '^\[[^l]' || true; }
+lints() { sed -n '/^\[lints/,/^\[[^l]/p' | grep -vE '^\[[^l]|^[[:space:]]*$' || true; }
 
 gate=(); while IFS= read -r g; do gate+=("$g"); done < <(grep -vE '^[[:space:]]*(#|$)' scripts/check-gate-paths.txt)
 hits=()
