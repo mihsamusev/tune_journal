@@ -138,7 +138,7 @@ One window (egui/eframe). Left: the project list. Right: details of the selected
 - **Bounces.** All matching files, highest version first, each with a play button. See 5.2.
 - **Move to.** One button per other category. Disabled, with a tooltip saying why, while the project's
   timer is active or one of its sets is open in Ableton (7.1).
-- **Notes.** A multi-line editor. Saved after typing stops for 1 s, when the selection changes, and on
+- **Notes.** A plain-text multi-line editor (Markdown rendering comes later, see 11). Saved after typing stops for 1 s, when the selection changes, and on
   quit.
 - **Errors** (move refused, file vanished, duplicate ID) appear as a dismissible banner that names the
   path. They never panic and never close the app.
@@ -321,9 +321,9 @@ live. `ui/` stays thin, with a few `egui_kittest` snapshot tests of the list and
 | `sysinfo` | is Live running, and since when |
 | dev: `tempfile`, `proptest`, `insta`, `egui_kittest` | tests (X3, X5, X6) |
 
-**Licence note.** symphonia is MPL-2.0, which `deny.toml` does not allow yet. Milestone 3 needs either
+**Licence note.** symphonia is MPL-2.0, which `deny.toml` does not allow yet. Milestone 4 needs either
 that licence added (a gate change for the user to approve) or a decoder with a permitted licence that
-still seeks reliably. Decide it when milestone 3 starts.
+still seeks reliably. Decide it when milestone 4 starts.
 
 ## 9. Testing focus
 
@@ -354,6 +354,8 @@ still seeks reliably. Decide it when milestone 3 starts.
 
 - Settings window to edit the config.
 - Player: output-device choice, waveform, A/B between bounce versions.
+- Notes rendered as Markdown (e.g. `egui_commonmark`), with an edit/preview toggle. Notes are already
+  stored as `.md`, so this needs no data change.
 - Categories with behaviour: a release checklist per project (mastered, artwork, metadata, uploaded),
   with readiness shown in the list.
 - Time history: per-day and per-week charts, sessions per project, editing or deleting intervals.
