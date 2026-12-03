@@ -417,3 +417,5 @@ fn closing_saves_the_note_or_is_cancelled_while_it_cannot_be_saved() {
 /// Layer 3: rendered images, macOS only.
 #[cfg(target_os = "macos")]
 mod images;
+
+mod player;

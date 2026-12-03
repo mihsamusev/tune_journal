@@ -3,6 +3,7 @@
 use std::path::{Path, PathBuf};
 
 use crate::app::{Adapters, App, StartError};
+use crate::audio::RodioPlayer;
 use crate::clock::SystemClock;
 use crate::desktop::SystemLauncher;
 use crate::store::config_file::{ConfigError, load_or_create};
@@ -84,6 +85,7 @@ pub fn start(paths: &AppPaths) -> Result<Started, StartupError> {
         notes: Box::new(FsNotes),
         clock: Box::new(SystemClock),
         launcher: Box::new(SystemLauncher::default()),
+        player: Box::new(RodioPlayer::default()),
     };
     let app = App::start(config.layout, adapters, || {
         legacy_store.as_deref().map_or(Ok(None), read_legacy)

@@ -2,15 +2,17 @@
 //! view model the UI draws. No egui types here, so behaviour is tested without a window.
 
 mod notes;
+mod player;
 mod view;
 
 pub use view::{
-    BounceView, DetailView, ListView, NoteView, NoteViewProblem, RowView, SaveStatus, SetView,
-    TabView,
+    BounceView, DetailView, ListView, NoteView, NoteViewProblem, PlayerView, RowView, SaveStatus,
+    SetView, TabView,
 };
 
 use std::path::PathBuf;
 
+use crate::audio::AudioPlayer;
 use crate::clock::Clock;
 use crate::desktop::Launcher;
 use crate::domain::category::{Category, Layout};
@@ -23,6 +25,7 @@ use crate::store::notes::NoteStore;
 use crate::vault::ProjectScanner;
 
 use notes::OpenNote;
+use player::Track;
 
 /// The app's connections to the outside world, passed in so tests can fake them (S3).
 pub struct Adapters {
@@ -36,6 +39,8 @@ pub struct Adapters {
     pub clock: Box<dyn Clock>,
     /// Opens project folders in the file manager.
     pub launcher: Box<dyn Launcher>,
+    /// Plays bounces.
+    pub player: Box<dyn AudioPlayer>,
 }
 
 impl std::fmt::Debug for Adapters {
@@ -52,6 +57,7 @@ pub struct App {
     notes: Box<dyn NoteStore>,
     clock: Box<dyn Clock>,
     launcher: Box<dyn Launcher>,
+    player: Box<dyn AudioPlayer>,
     journal: Journal,
     projects: Vec<Project>,
     problems: Vec<String>,
@@ -65,6 +71,8 @@ pub struct App {
     lost_notes: Vec<String>,
     /// The in-memory journal has changes a save has not yet written.
     unsaved: bool,
+    /// The bounce in the player; it stays when another project is selected.
+    track: Option<Track>,
 }
 
 impl std::fmt::Debug for App {
@@ -92,6 +100,7 @@ impl App {
             notes,
             clock,
             launcher,
+            player,
         } = adapters;
         let journal = if let Some(journal) = store.load()? {
             journal
@@ -107,6 +116,7 @@ impl App {
             notes,
             clock,
             launcher,
+            player,
             journal,
             projects: Vec::new(),
             problems: Vec::new(),
@@ -115,6 +125,7 @@ impl App {
             note: None,
             lost_notes: Vec::new(),
             unsaved: false,
+            track: None,
         };
         app.refresh();
         Ok(app)
@@ -144,6 +155,7 @@ impl App {
             }
         }
         self.projects = projects;
+        self.follow_moved_track();
         let selection_gone = self
             .selected
             .as_ref()

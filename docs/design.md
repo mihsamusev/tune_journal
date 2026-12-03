@@ -140,9 +140,10 @@ One window (egui/eframe). Left: the project list. Right: details of the selected
   Finder", "Open in Ableton", "Open in Default Media App").
 - **Project Path.** The folder name, with the full path on hover, and Open to look through it in Finder.
 - **Ableton Sets.** Newest first, each with Open.
-- **Bounces.** All matching files, highest version first. Each has an **Open** button that hands it to
-  the default audio app; the in-app play button joins it with the player (5.2). Sets have the same
-  **Open** button (Ableton). Sets and bounces are only top-level files of the project folder.
+- **Bounces.** All matching files, highest version first. Each has **Play** (the player here, 5.2; it
+  reads **Stop** while that bounce plays, and the bounce turns green) and **Open** (the default audio
+  app). Sets have the same **Open** button (Ableton). Sets and bounces are only top-level files of the
+  project folder.
 - **Move to.** One button per other category. Disabled, with a tooltip saying why, while the project's
   timer is active or one of its sets is open in Ableton (7.1).
 - **Notes.** A plain-text multi-line editor (Markdown rendering comes later, see 11). Saved after typing stops for 1 s, when the selection changes, and on
@@ -160,16 +161,25 @@ renames and new projects made in Finder or Ableton without a file watcher.
 One bounce plays at a time, through the OS default output device, inside the app (`rodio`).
 
 - **Play / Stop.** Play starts from the slider position. Stop halts playback and keeps the position,
-  so Play continues from there. Pressing play on another bounce switches to it from 0:00.
-- **Position slider.** Shows `elapsed / duration`. Dragging it seeks, while playing or stopped. Seeking
-  goes through `Sink::try_seek`, which needs the symphonia decoders (see 8, Dependencies).
-- **Where it lives.** The player bar is in the detail pane, under the bounce list. It keeps playing
-  when you select another project, and the header shows what is playing, like the timer.
-- Playback runs on rodio's own audio thread. The UI polls the position each frame while playing
-  (`request_repaint_after`, about 30 fps). It reads a decode error or a lost device as a banner and
-  stops; it never panics.
-- The player sits behind an `AudioPlayer` trait (`load`, `play`, `stop`, `seek`, `position`,
-  `duration`), so controller tests use a fake.
+  so Play continues from there. Pressing Play on another bounce switches to it from 0:00. A bounce
+  that plays to its end stops, and the next Play starts it over.
+- **Position slider.** Shows `elapsed / length` (`m:ss`, `h:mm:ss` from an hour). Dragging moves the
+  slider and the time at once, and moves playback when let go (a click seeks straight away), so the
+  audio does not stutter through every point on the way. Works while playing or stopped. Without a
+  known length there is only the time, no slider.
+- **Where it lives.** The player bar ("Player": slider and time) is in the detail pane, under the
+  bounces of the project it plays from. It keeps playing when you select another project, and the
+  header shows what plays (project name in green, time, Play/Stop), like the timer.
+- Playback runs on rodio's own audio thread. The UI redraws about 30 times a second while playing. A
+  file that cannot be opened or decoded, or no output device, is a banner naming the file; it never
+  panics. The output device opens on the first Play, not at startup. If it fails while playing
+  (headphones unplugged), playback stops where it was with a banner, and the next Play opens the
+  default device again.
+- The player follows its project by ID, like the selection: after a rename or move in Finder and a
+  refresh, it still belongs to that project and plays from the new folder.
+- The player sits behind an `AudioPlayer` trait (`play(path, from) -> length`, `stop`, `position`,
+  `finished`, `take_error`), so controller tests use a fake. Every Play and seek reopens the file at the wanted
+  position (about 2 ms for an mp3): the adapter keeps no state the controller would have to mirror.
 
 ### 5.3 Look
 
@@ -367,13 +377,11 @@ live. `ui/` stays thin, with a few `egui_kittest` snapshot tests of the list and
 | `thiserror`, `anyhow` | typed library errors, binary errors (E2) |
 | `dirs` | Application Support path |
 | `open` | launch files with the default app |
-| `rodio` (features `symphonia-mp3`, `symphonia-wav`) | in-app playback and seeking |
+| `rodio` (features `playback`, `mp3`, `wav`: symphonia decoders) | in-app playback and seeking; on Linux it needs ALSA (`libasound2-dev` in CI) |
 | `sysinfo` | is Live running, and since when |
 | dev: `tempfile`, `proptest`, `insta`, `egui_kittest` | tests (X3, X5, X6) |
 
-**Licence note.** symphonia is MPL-2.0, which `deny.toml` does not allow yet. Milestone 4 (player) needs either
-that licence added (a gate change for the user to approve) or a decoder with a permitted licence that
-still seeks reliably. Decide it when that milestone starts.
+**Licence note.** symphonia (rodio's decoder) is MPL-2.0, allowed in `deny.toml` since PR #3.
 
 ## 9. Testing focus
 
@@ -388,7 +396,10 @@ still seeks reliably. Decide it when that milestone starts.
 - **Ableton probe:** table of log fixtures (last load inside or outside the project, defaults loads
   skipped, no log, Live not running, set modified after Live started).
 - **Player controller:** with a fake player: stop keeps the position, seeking while stopped, switching
-  bounces restarts, and a move stops playback of that project.
+  bounces restarts, the end of a file, a file that cannot play, and (with milestone 5) a move stops
+  playback of that project, a lost device, and a renamed folder. The rodio adapter decodes a generated
+  WAV and two 1 s silent mp3s in `tests/fixtures/` (with and without a length header), including
+  opening at the very end; playing through the real device is opt-in (`cargo test -- --ignored`).
 - **Config:** each validation error names the file and the field.
 - **UI, in three layers:**
   1. *View model:* `insta` text snapshots of what the controller hands the UI (rows, labels,
@@ -407,7 +418,7 @@ still seeks reliably. Decide it when that milestone starts.
    palette and font. Times shown are the imported ones.
 2. **Notes.**
 3. **Sets and bounces:** set picker and open, bounce patterns, a sortable Bounce column, and an Open
-   button per bounce (default app) until the player exists. (The Project Path row's Open button came
+   button per bounce (default app); it stays next to Play once the player exists. (The Project Path row's Open button came
    earlier, on its own.)
 4. **Player:** in-app playback with play/stop and seek.
 5. **Move between categories,** including the Ableton open-set check.

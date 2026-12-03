@@ -21,6 +21,7 @@
 )]
 
 pub mod app;
+pub mod audio;
 pub mod clock;
 pub mod desktop;
 pub mod domain;

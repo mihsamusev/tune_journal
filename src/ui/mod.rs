@@ -1,6 +1,7 @@
 //! The egui window: draws [`ListView`](crate::app::ListView) and calls the controller. Kept thin;
 //! behaviour lives in [`crate::app`].
 
+mod detail;
 mod list;
 mod palette;
 
@@ -74,7 +75,11 @@ impl eframe::App for Window {
             ui.ctx()
                 .send_viewport_cmd(egui::ViewportCommand::CancelClose);
         }
-        if self.app.note_unsaved() {
+        if self.app.is_playing() {
+            // The slider and the clock move while a bounce plays; about 30 redraws a second.
+            ui.ctx()
+                .request_repaint_after(std::time::Duration::from_millis(33));
+        } else if self.app.note_unsaved() {
             // egui only redraws on input; wake up to save once typing has paused.
             ui.ctx()
                 .request_repaint_after(std::time::Duration::from_millis(250));

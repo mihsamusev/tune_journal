@@ -106,10 +106,12 @@ ListView {
                 BounceView {
                     version: "v5",
                     file_name: "orc clouds v5.mp3",
+                    playing: false,
                 },
                 BounceView {
                     version: "v4",
                     file_name: "mixanite - orc clouds (wip v4).mp3",
+                    playing: false,
                 },
             ],
             note: NoteView {
@@ -119,4 +121,5 @@ ListView {
             },
         },
     ),
+    player: None,
 }

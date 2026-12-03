@@ -84,3 +84,21 @@ fn note_being_typed_is_marked_unsaved() {
     let mut harness = harness(rendering(), app);
     snapshot(&mut harness, "note_being_typed_is_marked_unsaved");
 }
+
+/// A bounce playing 1:12 into 3:40: Stop next to it, the bar under the bounces, and the header.
+#[test]
+fn bounce_playing() {
+    let player = crate::testing::FakePlayer::default();
+    player
+        .duration
+        .set(Some(std::time::Duration::from_secs(220)));
+    let mut app = start(Adapters {
+        player: Box::new(player.clone()),
+        ..adapters(sample_scanner(), FakeStore::default())
+    });
+    app.select("/vault/__in_progress/orc clouds Project".into());
+    app.play_or_stop_bounce("mixanite - orc clouds v5.mp3");
+    player.position.set(std::time::Duration::from_secs(72));
+    let mut harness = harness(rendering(), app);
+    snapshot(&mut harness, "bounce_playing");
+}
