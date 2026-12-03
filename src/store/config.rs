@@ -8,7 +8,7 @@ use serde::Deserialize;
 use crate::domain::category::{Category, Layout, LayoutError};
 
 /// Written on first run when no config exists.
-pub const DEFAULT_CONFIG: &str = r#"{
+pub(super) const DEFAULT_CONFIG: &str = r#"{
   "version": 1,
   "vault_root": "~/Music/Ableton/Projects",
   "categories": {
@@ -49,7 +49,7 @@ struct RawCategories {
 }
 
 /// Parses config text. A leading `~` in a path means `home`.
-pub fn parse_config(text: &str, home: &Path) -> Result<Config, ConfigParseError> {
+pub(super) fn parse_config(text: &str, home: &Path) -> Result<Config, ConfigParseError> {
     let raw: RawConfig = serde_json::from_str(text).map_err(ConfigParseError::Json)?;
     if raw.version != VERSION {
         return Err(ConfigParseError::UnsupportedVersion(raw.version));
@@ -82,7 +82,7 @@ fn expand_home(path: &str, home: &Path) -> PathBuf {
 #[derive(Debug, thiserror::Error)]
 pub enum ConfigParseError {
     /// Not valid JSON, or a field is missing or has the wrong type.
-    #[error("invalid config JSON: {0}")]
+    #[error("invalid config JSON")]
     Json(#[source] serde_json::Error),
     /// Written for another version of the app.
     #[error("config version {0} is not supported (expected {VERSION})")]
@@ -114,18 +114,17 @@ mod tests {
     }
 
     #[test]
-    fn paths_without_tilde_are_kept_as_written() {
+    fn vault_root_expands_only_a_leading_home_tilde() {
         let cases = [
             ("/abs/vault", "/abs/vault"),
             ("~", HOME),
+            ("~/Music", "/Users/me/Music"),
             ("~other/x", "~other/x"),
         ];
         for (written, expected) in cases {
-            assert_eq!(
-                expand_home(written, Path::new(HOME)),
-                Path::new(expected),
-                "{written}"
-            );
+            let text = DEFAULT_CONFIG.replace("~/Music/Ableton/Projects", written);
+            let config = parse_config(&text, Path::new(HOME)).unwrap();
+            assert_eq!(config.layout.root(), Path::new(expected), "{written}");
         }
     }
 
@@ -151,11 +150,9 @@ mod tests {
             ),
         ];
         for (text, message) in cases {
-            let error = parse_config(&text, Path::new(HOME)).unwrap_err();
-            assert!(
-                error.to_string().contains(message),
-                "{error} should mention {message}"
-            );
+            let error = anyhow::Error::from(parse_config(&text, Path::new(HOME)).unwrap_err());
+            let shown = format!("{error:#}");
+            assert!(shown.contains(message), "{shown} should mention {message}");
         }
     }
 }

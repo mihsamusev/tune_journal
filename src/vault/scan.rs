@@ -76,6 +76,7 @@ fn inspect(entry: &DirEntry, category: Category) -> Result<Option<ScannedProject
 }
 
 /// A folder's top-level `.als` files, summarised.
+#[derive(Debug)]
 struct Sets {
     /// Newest modification time, if the filesystem reports one.
     newest: Option<SystemTime>,

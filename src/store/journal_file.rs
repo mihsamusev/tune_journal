@@ -3,7 +3,7 @@
 
 use std::fs;
 use std::io;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use super::atomic::write_atomic;
 use crate::domain::journal::{Journal, JournalFormatError};
@@ -81,7 +81,7 @@ pub enum StoreError {
         source: io::Error,
     },
     /// The content is not a journal this build understands.
-    #[error("journal {}: {source}", path.display())]
+    #[error("journal {}", path.display())]
     Format {
         /// The journal file.
         path: PathBuf,
@@ -90,17 +90,10 @@ pub enum StoreError {
     },
 }
 
-impl StoreError {
-    /// The journal file the error is about.
-    pub fn path(&self) -> &Path {
-        match self {
-            Self::Read { path, .. } | Self::Write { path, .. } | Self::Format { path, .. } => path,
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
+    use std::path::Path;
+
     use super::*;
     use crate::domain::ids::ProjectId;
 
@@ -128,7 +121,9 @@ mod tests {
         let path = dir.path().join("journal.json");
         fs::write(&path, "{").unwrap();
         let error = JsonJournalStore::new(path.clone()).load().unwrap_err();
-        assert!(matches!(error, StoreError::Format { .. }), "{error}");
-        assert_eq!(error.path(), path);
+        assert!(
+            matches!(&error, StoreError::Format { path: shown, .. } if *shown == path),
+            "{error}"
+        );
     }
 }

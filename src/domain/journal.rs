@@ -9,14 +9,19 @@ use super::ids::{ProjectId, Seconds};
 
 /// Persisted state for every project the app has seen or imported. Projects no longer found on disk
 /// stay, so their time is not lost when a folder leaves the scanned stage folders.
+///
+/// Unknown fields are refused, not ignored: a build that dropped fields it does not know would lose
+/// them on its next save. Adding a field therefore means a new [`Journal::VERSION`].
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Journal {
     version: u32,
     projects: BTreeMap<ProjectId, ProjectRecord>,
 }
 
-/// What the journal knows about one project.
+/// What the journal knows about one project. Unknown fields are refused, as for [`Journal`].
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct ProjectRecord {
     /// Where the project folder was last seen.
     pub last_path: PathBuf,
@@ -152,6 +157,19 @@ mod tests {
     fn from_json_refuses_an_unknown_version() {
         let error = Journal::from_json(r#"{"version": 2, "projects": {}}"#).unwrap_err();
         assert!(matches!(error, JournalFormatError::UnsupportedVersion(2)));
+    }
+
+    #[test]
+    fn journal_with_fields_from_a_newer_build_is_refused_not_truncated() {
+        let newer = [
+            r#"{"version": 1, "projects": {}, "timer": {"state": "paused"}}"#,
+            r#"{"version": 1, "projects": {"3f2a0c1e-8b7d-4e6f-9a0b-1c2d3e4f5a6b":
+                {"last_path": "/v/a", "imported_seconds": 1, "intervals": []}}}"#,
+        ];
+        for text in newer {
+            let error = Journal::from_json(text).unwrap_err();
+            assert!(matches!(error, JournalFormatError::Json(_)), "{text}");
+        }
     }
 
     proptest! {

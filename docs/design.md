@@ -195,7 +195,7 @@ the colours are constants in the app, and the font is an open font bundled with 
 
 | Data | Location | Written when |
 |---|---|---|
-| Time spent (intervals, timer state) | `~/Library/Application Support/tune_journal/journal.json` | every start, pause, resume and stop; a heartbeat every 60 s while running; after a move (`last_path`) |
+| Time spent (intervals, timer state) | `journal.json` next to the config (default `~/Library/Application Support/tune_journal/`) | every start, pause, resume and stop; a heartbeat every 60 s while running; after a move (`last_path`) |
 | Config | `~/Library/Application Support/tune_journal/config.json` | first run only (defaults); then by hand |
 | Project ID | `<project>/.ableton-timer-id` | first scan of a project without one |
 | Notes | `<project>/tune_journal.md` | 1 s after typing stops, on selection change, on quit |
@@ -228,6 +228,9 @@ E5):
 - `timer` is absent when idle. Otherwise it is either `paused` (just `project`) or `running` (`since`,
   `heartbeat`).
 - Timestamps are UTC (RFC 3339) via `jiff`.
+- Unknown fields are refused, not ignored, so an older build cannot load a newer journal and drop
+  fields on its next save. Every new field bumps `version` (the timer's `intervals` and `timer` make
+  it version 2).
 
 ### 6.2 Timer state machine (domain, pure)
 

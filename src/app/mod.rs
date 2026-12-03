@@ -5,8 +5,9 @@ mod view;
 
 pub use view::{DetailView, ListView, RowView, TabView};
 
+use std::path::PathBuf;
+
 use crate::domain::category::{Category, Layout};
-use crate::domain::ids::ProjectId;
 use crate::domain::journal::Journal;
 use crate::domain::listing::{ListQuery, SortColumn};
 use crate::domain::project::{Project, assemble};
@@ -23,7 +24,10 @@ pub struct App {
     projects: Vec<Project>,
     problems: Vec<String>,
     query: ListQuery,
-    selected: Option<ProjectId>,
+    /// Selected by folder, not ID: two copied folders share an ID but are separate rows.
+    selected: Option<PathBuf>,
+    /// The in-memory journal has changes a save has not yet written.
+    unsaved: bool,
 }
 
 impl std::fmt::Debug for App {
@@ -62,6 +66,7 @@ impl App {
             problems: Vec::new(),
             query: ListQuery::default(),
             selected: None,
+            unsaved: false,
         };
         app.refresh();
         Ok(app)
@@ -71,18 +76,27 @@ impl App {
     /// list still shows everything that could be read.
     pub fn refresh(&mut self) {
         let scan = self.scanner.scan(&self.layout);
-        let mut changed = false;
-        for project in &scan.projects {
-            changed |= self.journal.record_seen(project.id, &project.path);
+        let projects = assemble(scan.projects, &self.journal);
+        // Duplicated IDs are not recorded: their path would flip between the copies on every scan.
+        for project in projects.iter().filter(|project| project.issue.is_none()) {
+            self.unsaved |= self.journal.record_seen(project.id, &project.path);
         }
-        self.problems = scan.problems.iter().map(ToString::to_string).collect();
-        if changed && let Err(error) = self.store.save(&self.journal) {
-            self.problems.push(error_chain(&error));
+        self.problems = scan
+            .problems
+            .iter()
+            .map(|problem| error_chain(problem))
+            .collect();
+        if self.unsaved {
+            match self.store.save(&self.journal) {
+                Ok(()) => self.unsaved = false,
+                Err(error) => self.problems.push(error_chain(&error)),
+            }
         }
-        self.projects = assemble(scan.projects, &self.journal);
+        self.projects = projects;
         if self
             .selected
-            .is_some_and(|id| !self.projects.iter().any(|project| project.id == id))
+            .as_ref()
+            .is_some_and(|path| !self.projects.iter().any(|project| &project.path == path))
         {
             self.selected = None;
         }
@@ -108,9 +122,9 @@ impl App {
         self.query.text = text;
     }
 
-    /// Selects a project for the detail pane.
-    pub fn select(&mut self, id: ProjectId) {
-        self.selected = Some(id);
+    /// Selects the project in folder `path` for the detail pane.
+    pub fn select(&mut self, path: PathBuf) {
+        self.selected = Some(path);
     }
 }
 

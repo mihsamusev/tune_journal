@@ -1,13 +1,9 @@
 //! `tune_journal` binary: parses arguments, starts the app and reports errors (S1).
 
-use std::path::PathBuf;
-
-use anyhow::{Context, bail};
+use anyhow::Context;
 use jiff::tz::TimeZone;
-use tune_journal::startup::{AppPaths, start};
+use tune_journal::startup::{AppPaths, parse_args, start};
 use tune_journal::ui;
-
-const USAGE: &str = "usage: tune_journal [--config <path>]";
 
 fn main() -> anyhow::Result<()> {
     let config = parse_args(std::env::args().skip(1))?;
@@ -19,13 +15,4 @@ fn main() -> anyhow::Result<()> {
     result
         .map_err(|error| anyhow::anyhow!("{error}"))
         .context("window failed")
-}
-
-/// `--config <path>` is the only option.
-fn parse_args(mut args: impl Iterator<Item = String>) -> anyhow::Result<Option<PathBuf>> {
-    match (args.next(), args.next(), args.next()) {
-        (None, _, _) => Ok(None),
-        (Some(flag), Some(path), None) if flag == "--config" => Ok(Some(PathBuf::from(path))),
-        (Some(_), _, _) => bail!(USAGE),
-    }
 }

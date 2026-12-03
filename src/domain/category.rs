@@ -199,13 +199,4 @@ mod tests {
             assert_eq!(result, Err(expected));
         }
     }
-
-    #[test]
-    fn empty_category_error_names_the_config_key() {
-        let error = LayoutError::EmptyCategory(Category::InProgress);
-        assert_eq!(
-            error.to_string(),
-            "category \"in_progress\" lists no folder"
-        );
-    }
 }

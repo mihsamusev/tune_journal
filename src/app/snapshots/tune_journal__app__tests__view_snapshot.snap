@@ -33,9 +33,7 @@ ListView {
     ],
     rows: [
         RowView {
-            id: ProjectId(
-                00000000-0000-0000-0000-000000000001,
-            ),
+            path: "/vault/__in_progress/orc clouds Project",
             name: "orc clouds",
             category: "In progress",
             time_spent: "12:40",
@@ -44,9 +42,7 @@ ListView {
             selected: true,
         },
         RowView {
-            id: ProjectId(
-                00000000-0000-0000-0000-000000000002,
-            ),
+            path: "/vault/__released/summoner",
             name: "summoner",
             category: "Released",
             time_spent: "00:00",
@@ -57,9 +53,7 @@ ListView {
             selected: false,
         },
         RowView {
-            id: ProjectId(
-                00000000-0000-0000-0000-000000000002,
-            ),
+            path: "/vault/__released/summoner copy",
             name: "summoner copy",
             category: "Released",
             time_spent: "00:00",

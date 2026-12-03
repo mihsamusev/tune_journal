@@ -106,15 +106,15 @@ fn table(ui: &mut egui::Ui, app: &mut App, view: &ListView) {
                 table_row.set_selected(row.selected);
                 cells(&mut table_row, row);
                 if table_row.response().clicked() {
-                    clicked_row = Some(row.id);
+                    clicked_row = Some(row.path.clone());
                 }
             });
         });
     if let Some(column) = clicked_header {
         app.sort_by(column);
     }
-    if let Some(id) = clicked_row {
-        app.select(id);
+    if let Some(path) = clicked_row {
+        app.select(path);
     }
 }
 

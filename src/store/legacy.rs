@@ -52,7 +52,7 @@ pub fn read_legacy(path: &Path) -> Result<Option<Journal>, LegacyError> {
 }
 
 /// Converts store text into a journal: each project's time and last path carried over by ID.
-pub fn parse_legacy(text: &str) -> Result<Journal, LegacyFormatError> {
+fn parse_legacy(text: &str) -> Result<Journal, LegacyFormatError> {
     let store: LegacyStore = serde_json::from_str(text).map_err(LegacyFormatError::Json)?;
     if store.version != LEGACY_VERSION {
         return Err(LegacyFormatError::UnsupportedVersion(store.version));
@@ -85,7 +85,7 @@ pub enum LegacyError {
         source: io::Error,
     },
     /// The file's content is unusable.
-    #[error("ableton-timer store {}: {source}", path.display())]
+    #[error("ableton-timer store {}", path.display())]
     Invalid {
         /// The store file.
         path: PathBuf,
@@ -98,7 +98,7 @@ pub enum LegacyError {
 #[derive(Debug, thiserror::Error)]
 pub enum LegacyFormatError {
     /// Not the expected JSON.
-    #[error("invalid JSON: {0}")]
+    #[error("invalid JSON")]
     Json(#[source] serde_json::Error),
     /// Not a v2 store.
     #[error("store version {0} is not supported (expected {LEGACY_VERSION})")]
@@ -154,6 +154,32 @@ mod tests {
                 error.to_string().contains(message),
                 "{error} should mention {message}"
             );
+        }
+    }
+
+    proptest::proptest! {
+        #[test]
+        fn import_keeps_every_projects_time_and_path(
+            projects in proptest::collection::btree_map(
+                proptest::prelude::any::<u128>(),
+                ("[a-z /]{1,20}", proptest::prelude::any::<u64>()),
+                0..20,
+            )
+        ) {
+            let entries: Vec<_> = projects
+                .iter()
+                .map(|(n, (path, seconds))| {
+                    let id = uuid::Uuid::from_u128(*n);
+                    format!(r#""{id}": {{"path": "{path}", "secondsSpent": {seconds}, "deleted": false}}"#)
+                })
+                .collect();
+            let text = format!(r#"{{"version": 2, "projects": {{{}}}}}"#, entries.join(","));
+            let journal = parse_legacy(&text).unwrap();
+            for (n, (path, seconds)) in &projects {
+                let id = ProjectId::parse(&uuid::Uuid::from_u128(*n).to_string()).unwrap();
+                proptest::prop_assert_eq!(journal.time_spent(id), Seconds::new(*seconds));
+                proptest::prop_assert_eq!(&journal.record(id).unwrap().last_path, Path::new(path));
+            }
         }
     }
 

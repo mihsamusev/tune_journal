@@ -1,6 +1,6 @@
 //! Controller tests with fake scanner and store.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
@@ -8,7 +8,7 @@ use jiff::Timestamp;
 use jiff::tz::TimeZone;
 
 use super::*;
-use crate::domain::ids::Seconds;
+use crate::domain::ids::{ProjectId, Seconds};
 use crate::domain::journal::ProjectRecord;
 use crate::domain::project::ScannedProject;
 use crate::vault::{Scan, ScanProblem};
@@ -72,11 +72,12 @@ impl ProjectScanner for BrokenScanner {
     }
 }
 
-/// An in-memory store that counts saves.
+/// An in-memory store that counts saves and can be told to fail the next one.
 #[derive(Clone, Default)]
 struct FakeStore {
     saved: Rc<RefCell<Option<Journal>>>,
     saves: Rc<RefCell<usize>>,
+    fail_next_save: Rc<Cell<bool>>,
 }
 
 impl JournalStore for FakeStore {
@@ -85,6 +86,12 @@ impl JournalStore for FakeStore {
     }
 
     fn save(&self, journal: &Journal) -> Result<(), StoreError> {
+        if self.fail_next_save.replace(false) {
+            return Err(StoreError::Write {
+                path: "/app/journal.json".into(),
+                source: std::io::Error::other("disk full"),
+            });
+        }
         *self.saved.borrow_mut() = Some(journal.clone());
         *self.saves.borrow_mut() += 1;
         Ok(())
@@ -210,7 +217,7 @@ fn selection_is_dropped_when_the_project_disappears() {
         .borrow_mut()
         .push(found(1, "a", Category::InProgress, 100));
     let mut app = start(&scanner, &FakeStore::default(), None);
-    app.select(id(1));
+    app.select("/vault/__in_progress/a".into());
     assert_eq!(
         app.view(&TimeZone::UTC).detail.map(|d| d.name),
         Some("a".to_owned())
@@ -248,6 +255,65 @@ fn view_snapshot() {
         &FakeStore::default(),
         Some(legacy(1, "/x", 45_600)),
     );
-    app.select(id(1));
+    app.select("/vault/__in_progress/orc clouds Project".into());
     insta::assert_debug_snapshot!(app.view(&TimeZone::UTC));
+}
+
+#[test]
+fn failed_save_is_shown_and_retried_on_next_refresh() {
+    let scanner = FakeScanner::default();
+    let store = FakeStore::default();
+    let mut app = start(&scanner, &store, None);
+    scanner
+        .0
+        .borrow_mut()
+        .push(found(1, "a", Category::InProgress, 100));
+    store.fail_next_save.set(true);
+
+    app.refresh();
+    assert_eq!(
+        app.view(&TimeZone::UTC).problems,
+        ["cannot save journal /app/journal.json: disk full"]
+    );
+
+    app.refresh();
+    assert_eq!(app.view(&TimeZone::UTC).problems, Vec::<String>::new());
+    let saved = store.saved.borrow().clone().unwrap();
+    assert_eq!(
+        saved.record(id(1)).unwrap().last_path,
+        Path::new("/vault/__in_progress/a")
+    );
+}
+
+#[test]
+fn duplicated_ids_are_not_recorded_so_refresh_does_not_rewrite_the_journal() {
+    let scanner = FakeScanner::default();
+    scanner.0.borrow_mut().extend([
+        found(1, "a", Category::InProgress, 100),
+        found(1, "a copy", Category::InProgress, 100),
+    ]);
+    let store = FakeStore::default();
+    let mut app = start(&scanner, &store, None);
+    let saves = *store.saves.borrow();
+    app.refresh();
+    assert_eq!(*store.saves.borrow(), saves);
+    assert_eq!(store.saved.borrow().clone().unwrap().record(id(1)), None);
+}
+
+#[test]
+fn only_the_clicked_copy_of_a_duplicated_project_is_selected() {
+    let scanner = FakeScanner::default();
+    scanner.0.borrow_mut().extend([
+        found(1, "a", Category::InProgress, 200),
+        found(1, "a copy", Category::InProgress, 100),
+    ]);
+    let mut app = start(&scanner, &FakeStore::default(), None);
+    app.select("/vault/__in_progress/a copy".into());
+    let view = app.view(&TimeZone::UTC);
+    let selected: Vec<_> = view.rows.iter().map(|row| row.selected).collect();
+    assert_eq!(selected, [false, true]);
+    assert_eq!(
+        view.detail.map(|detail| detail.name),
+        Some("a copy".to_owned())
+    );
 }

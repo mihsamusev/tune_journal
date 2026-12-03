@@ -11,7 +11,7 @@ use crate::domain::ids::InvalidProjectId;
 use crate::domain::project::ScannedProject;
 
 /// Name of the hidden file holding a project's ID, shared with `ableton-timer`.
-pub const MARKER_FILE: &str = ".ableton-timer-id";
+const MARKER_FILE: &str = ".ableton-timer-id";
 
 /// Finds projects. A trait so the controller can be tested without a vault (S3).
 pub trait ProjectScanner {
@@ -33,7 +33,7 @@ pub struct Scan {
 #[derive(Debug, thiserror::Error)]
 pub enum ScanProblem {
     /// A folder or file could not be read, or a marker could not be written.
-    #[error("{action} {}: {source}", path.display())]
+    #[error("{action} {}", path.display())]
     Io {
         /// What was being done, e.g. "cannot read folder".
         action: &'static str,
@@ -43,7 +43,7 @@ pub enum ScanProblem {
         source: std::io::Error,
     },
     /// A marker file does not hold a UUID.
-    #[error("marker {}: {source}", path.display())]
+    #[error("marker {}", path.display())]
     InvalidMarker {
         /// The marker file.
         path: PathBuf,

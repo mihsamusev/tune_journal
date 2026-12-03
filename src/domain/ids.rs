@@ -56,11 +56,6 @@ impl Seconds {
     pub const fn new(seconds: u64) -> Self {
         Self(seconds)
     }
-
-    /// The count of seconds.
-    pub const fn get(self) -> u64 {
-        self.0
-    }
 }
 
 impl Add for Seconds {

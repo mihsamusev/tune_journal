@@ -12,9 +12,7 @@ use std::path::Path;
 /// Replaces `path` with `bytes` so a crash leaves either the old file or the new one, never a mix.
 /// Creates missing parent directories.
 pub fn write_atomic(path: &Path, bytes: &[u8]) -> io::Result<()> {
-    let dir = path.parent().ok_or_else(|| {
-        io::Error::new(io::ErrorKind::InvalidInput, "path has no parent directory")
-    })?;
+    let dir = parent_dir(path);
     let file_name = path
         .file_name()
         .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "path has no file name"))?;
@@ -33,9 +31,29 @@ pub fn write_atomic(path: &Path, bytes: &[u8]) -> io::Result<()> {
     File::open(dir)?.sync_all()
 }
 
+/// The folder holding `path`; `.` for a bare file name, whose parent is the empty path.
+fn parent_dir(path: &Path) -> &Path {
+    match path.parent() {
+        Some(parent) if !parent.as_os_str().is_empty() => parent,
+        Some(_) | None => Path::new("."),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn bare_file_name_is_written_in_the_current_folder() {
+        let cases = [
+            ("journal.json", "."),
+            ("dir/journal.json", "dir"),
+            ("/", "."),
+        ];
+        for (path, dir) in cases {
+            assert_eq!(parent_dir(Path::new(path)), Path::new(dir), "{path}");
+        }
+    }
 
     #[test]
     fn writes_new_file_and_creates_parent_directories() {

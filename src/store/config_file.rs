@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use super::atomic::write_atomic;
 use super::config::{Config, ConfigParseError, DEFAULT_CONFIG, parse_config};
 
-/// Loads the config at `path`, writing [`DEFAULT_CONFIG`] there first if it does not exist.
+/// Loads the config at `path`, writing the default config there first if it does not exist.
 pub fn load_or_create(path: &Path, home: &Path) -> Result<Config, ConfigError> {
     let text = match fs::read_to_string(path) {
         Ok(text) => text,
@@ -33,17 +33,30 @@ pub fn load_or_create(path: &Path, home: &Path) -> Result<Config, ConfigError> {
         path: path.to_owned(),
         source,
     })?;
-    if let Some((_, folder)) = config
-        .layout
-        .stage_paths()
-        .find(|(_, folder)| !folder.is_dir())
-    {
-        return Err(ConfigError::MissingFolder {
-            path: path.to_owned(),
-            folder,
-        });
+    for (_, folder) in config.layout.stage_paths() {
+        check_folder(path, folder)?;
     }
     Ok(config)
+}
+
+/// A stage folder must be a readable folder; "missing" and "unreadable" are told apart (E3).
+fn check_folder(config: &Path, folder: PathBuf) -> Result<(), ConfigError> {
+    match fs::metadata(&folder) {
+        Ok(metadata) if metadata.is_dir() => Ok(()),
+        Ok(_) => Err(ConfigError::NotAFolder {
+            path: config.to_owned(),
+            folder,
+        }),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Err(ConfigError::NotAFolder {
+            path: config.to_owned(),
+            folder,
+        }),
+        Err(source) => Err(ConfigError::FolderUnreadable {
+            path: config.to_owned(),
+            folder,
+            source,
+        }),
+    }
 }
 
 /// Why the config could not be loaded. Every variant names the config file.
@@ -66,20 +79,30 @@ pub enum ConfigError {
         source: io::Error,
     },
     /// The file's content is unusable.
-    #[error("config {}: {source}", path.display())]
+    #[error("config {}", path.display())]
     Invalid {
         /// The config file.
         path: PathBuf,
         /// What is wrong.
         source: ConfigParseError,
     },
-    /// A stage folder named by the config is not a folder on disk.
+    /// A stage folder named by the config does not exist or is a file.
     #[error("config {}: stage folder {} does not exist", path.display(), folder.display())]
-    MissingFolder {
+    NotAFolder {
         /// The config file.
         path: PathBuf,
         /// The missing folder.
         folder: PathBuf,
+    },
+    /// A stage folder named by the config cannot be inspected.
+    #[error("config {}: cannot read stage folder {}", path.display(), folder.display())]
+    FolderUnreadable {
+        /// The config file.
+        path: PathBuf,
+        /// The folder.
+        folder: PathBuf,
+        /// The I/O error.
+        source: io::Error,
     },
 }
 
@@ -106,10 +129,7 @@ mod tests {
         let path = dir.path().join("tune_journal/config.json");
         // The default vault does not exist under this fake home, so loading stops there.
         let error = load_or_create(&path, dir.path()).unwrap_err();
-        assert!(
-            matches!(error, ConfigError::MissingFolder { .. }),
-            "{error}"
-        );
+        assert!(matches!(error, ConfigError::NotAFolder { .. }), "{error}");
         assert_eq!(fs::read_to_string(&path).unwrap(), DEFAULT_CONFIG);
     }
 
@@ -122,6 +142,21 @@ mod tests {
         let path = write_config(dir.path(), dir.path());
         let config = load_or_create(&path, dir.path()).unwrap();
         assert_eq!(config.layout.root(), dir.path());
+    }
+
+    #[test]
+    fn error_screen_text_names_the_file_and_each_cause_once() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("config.json");
+        fs::write(&path, "nope").unwrap();
+        let error = anyhow::Error::from(load_or_create(&path, dir.path()).unwrap_err());
+        assert_eq!(
+            format!("{error:#}"),
+            format!(
+                "config {}: invalid config JSON: expected ident at line 1 column 2",
+                path.display()
+            )
+        );
     }
 
     #[test]

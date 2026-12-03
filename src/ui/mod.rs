@@ -52,6 +52,7 @@ fn setup(ctx: &egui::Context) {
     ctx.set_visuals(palette::visuals());
 }
 
+#[derive(Debug)]
 struct Window {
     app: App,
     time_zone: TimeZone,
@@ -72,6 +73,7 @@ impl eframe::App for Window {
     }
 }
 
+#[derive(Debug)]
 struct ErrorWindow {
     message: String,
 }

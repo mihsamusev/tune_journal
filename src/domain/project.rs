@@ -86,7 +86,7 @@ pub fn assemble(scanned: Vec<ScannedProject>, journal: &Journal) -> Vec<Project>
 }
 
 /// The folder name without the ` Project` suffix Ableton adds, trimmed.
-pub fn display_name(folder_name: &str) -> &str {
+fn display_name(folder_name: &str) -> &str {
     let trimmed = folder_name.trim();
     trimmed
         .strip_suffix(" Project")

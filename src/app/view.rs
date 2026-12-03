@@ -1,11 +1,12 @@
 //! The view model: plain data the UI draws, already formatted.
 
+use std::path::PathBuf;
+
 use jiff::Timestamp;
 use jiff::tz::TimeZone;
 
 use super::App;
 use crate::domain::category::Category;
-use crate::domain::ids::ProjectId;
 use crate::domain::listing::{SortColumn, SortDirection, Summary};
 use crate::domain::project::{Project, ProjectIssue};
 
@@ -43,8 +44,8 @@ pub struct TabView {
 /// One list row.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RowView {
-    /// The project.
-    pub id: ProjectId,
+    /// The project's folder, which identifies the row (copied folders share an ID).
+    pub path: PathBuf,
     /// Display name.
     pub name: String,
     /// Category label.
@@ -114,20 +115,21 @@ impl App {
             problems: self.problems.clone(),
             detail: self
                 .selected
-                .and_then(|id| self.projects.iter().find(|project| project.id == id))
+                .as_ref()
+                .and_then(|path| self.projects.iter().find(|project| &project.path == path))
                 .map(|project| detail(project, time_zone)),
         }
     }
 
     fn row(&self, project: &Project, time_zone: &TimeZone) -> RowView {
         RowView {
-            id: project.id,
+            path: project.path.clone(),
             name: project.name.clone(),
             category: project.category.label(),
             time_spent: project.time_spent.to_string(),
             last_edited: format_date(project.last_edited, time_zone),
             issue: project.issue.as_ref().map(issue_text),
-            selected: self.selected == Some(project.id),
+            selected: self.selected.as_ref() == Some(&project.path),
         }
     }
 }
