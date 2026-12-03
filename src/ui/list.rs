@@ -171,7 +171,19 @@ fn detail(ui: &mut egui::Ui, app: &mut App, detail: Option<&DetailView>) {
             ui.end_row();
         });
     ui.add_space(8.0);
-    ui.add(Label::new(RichText::new(&detail.path).color(palette::TEXT_DIM).small()).wrap());
+    ui.horizontal(|ui| {
+        // Button first from the right, so a long path wraps in the space left of it.
+        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            if ui.button("Open Folder").clicked() {
+                app.open_selected_folder();
+            }
+            ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+                ui.add(
+                    Label::new(RichText::new(&detail.path).color(palette::TEXT_DIM).small()).wrap(),
+                );
+            });
+        });
+    });
     if let Some(issue) = &detail.issue {
         ui.add_space(8.0);
         ui.add(Label::new(RichText::new(issue).color(palette::ERROR)).wrap());

@@ -133,6 +133,8 @@ One window (egui/eframe). Left: the project list. Right: details of the selected
 - **Timer.** At most one timer is active, app-wide. Its project, elapsed total and controls stay in the
   header, so it remains visible while you browse. Start on another project while one runs: the running
   one is stopped first (its time is saved) and a toast says so.
+- **Open Folder.** A button at the end of the folder path line: opens the project folder in Finder to
+  look through its contents.
 - **Sets.** Newest first. If there is exactly one set, the detail header also gets an `Open in Ableton`
   button.
 - **Bounces.** All matching files, highest version first, each with a play button. See 5.2.
@@ -287,10 +289,10 @@ Two running copies would overwrite each other's journal. On start the app takes 
 | **Scan** | For each configured stage folder, read its direct child directories. Keep those with a top-level `.als`. Read or create the marker. Collect sets (name, mtime) and bounces. Two folders with the same ID (a copied project) are both shown with an error badge and excluded from timer and move until one marker is deleted. Unlike `ableton-timer`, the whole scan does not abort. |
 | **Move** | `rename(project, target_stage/<folder name>)`. Refused if the destination exists, if the project's timer is active, if one of its sets is open in Ableton (7.1), or across volumes (`EXDEV`: no copy and delete in the MVP). Updates `last_path`, then rescans. If the player is playing a bounce from this project, it stops first. |
 | **Open set** | `open <file.als>` (default app, i.e. Ableton). |
-| **Reveal** | `open -R <folder>` (Finder). |
+| **Open folder** | `open <folder>` (Finder shows the project folder's contents). |
 
-Launching goes through the `open` crate behind a `Launcher` trait, so tests record calls instead of
-opening apps.
+Launching runs `open` (`xdg-open` on Linux) through `std::process::Command` behind a `Launcher` trait,
+so tests record calls instead of opening apps. No crate needed for that.
 
 ### 7.1 Is a set open in Ableton?
 
@@ -397,7 +399,8 @@ still seeks reliably. Decide it when that milestone starts.
 1. **Skeleton and read-only list:** config, scan, legacy import, journal store, sortable/filterable list,
    palette and font. Times shown are the imported ones.
 2. **Notes.**
-3. **Sets and bounces:** set picker and open, bounce patterns, reveal in Finder.
+3. **Sets and bounces:** set picker and open, bounce patterns. (The detail pane's `Open Folder` button
+   came earlier, on its own.)
 4. **Player:** in-app playback with play/stop and seek.
 5. **Move between categories,** including the Ableton open-set check.
 6. **Timer:** state machine, persistence, heartbeat, crash recovery, header controls. It also adds the

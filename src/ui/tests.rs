@@ -13,7 +13,9 @@ use crate::domain::category::Category;
 use crate::domain::ids::Seconds;
 use crate::domain::journal::{Journal, ProjectRecord};
 use crate::domain::listing::{SortColumn, SortDirection};
-use crate::testing::{FakeNotes, FakeScanner, FakeStore, adapters, found, id, layout};
+use crate::testing::{
+    FakeLauncher, FakeNotes, FakeScanner, FakeStore, adapters, found, id, layout,
+};
 use crate::vault::ProjectScanner;
 
 const DEC_3_2025_14_02: i64 = 1_764_770_520;
@@ -241,6 +243,23 @@ fn a_note_changed_elsewhere_offers_overwrite_and_reload() {
     harness.run();
     assert_eq!(notes.get(SUMMONER).as_deref(), Some("mine"));
     assert_eq!(harness.query_all_by_label("Reload").count(), 0);
+}
+
+#[test]
+fn open_folder_button_opens_the_selected_project() {
+    let launcher = FakeLauncher::default();
+    let mut app = start(Adapters {
+        launcher: Box::new(launcher.clone()),
+        ..adapters(sample_scanner(), FakeStore::default())
+    });
+    app.select(SUMMONER.into());
+    let mut harness = harness(Harness::builder(), app);
+    harness.get_by_label("Open Folder").click();
+    harness.run();
+    assert_eq!(
+        *launcher.opened.borrow(),
+        [std::path::PathBuf::from(SUMMONER)]
+    );
 }
 
 #[test]

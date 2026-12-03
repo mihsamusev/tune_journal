@@ -279,6 +279,7 @@ mod tests {
             store: Box::new(FakeStore::default()),
             notes: Box::new(notes.clone()),
             clock: Box::new(clock.clone()),
+            launcher: Box::new(crate::testing::FakeLauncher::default()),
         };
         let mut app = App::start(layout(), adapters, || Ok(Some(Journal::empty()))).unwrap();
         app.select(A.into());
