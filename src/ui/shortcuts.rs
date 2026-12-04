@@ -1,13 +1,18 @@
 //! Keyboard shortcuts (design 5.4), taken before any widget sees the keys, so a focused button
-//! does not also react to Space. While a text field has the cursor, Space and the arrows type and
+//! does not also react to Space. ←→ seek the player. While a text field has the cursor, Space and the arrows type and
 //! move it; ⌘E types nothing, so it always works. Esc leaves a text field (egui does that).
+
+use std::time::Duration;
 
 use eframe::egui::{self, Key, Modifiers};
 
 use crate::app::App;
 
 /// The hints shown faintly in the footer, as Live shows them in its status bar.
-pub const HINTS: &str = "Space  play/pause    ↑↓  select    ⌘E  edit/preview note";
+pub const HINTS: &str = "Space  play/pause    ↑↓  select    ←→  ±5 s    ⌘E  edit/preview note";
+
+/// How far ← and → move in the song.
+const SEEK_STEP: Duration = Duration::from_secs(5);
 
 /// Applies this frame's shortcut keys to `app`; returns whether the selection moved, so the list
 /// scrolls to it.
@@ -17,19 +22,21 @@ pub fn handle(ui: &egui::Ui, app: &mut App) -> bool {
         return false;
     }
     let typing = ui.ctx().text_edit_focused();
-    let (edit, space, up, down) = ui.input_mut(|input| {
+    let (edit, space, up, down, left, right) = ui.input_mut(|input| {
         (
             consume_press(input, Modifiers::COMMAND, Key::E),
             !typing && consume_press(input, Modifiers::NONE, Key::Space),
             !typing && input.consume_key(Modifiers::NONE, Key::ArrowUp),
             !typing && input.consume_key(Modifiers::NONE, Key::ArrowDown),
+            !typing && input.consume_key(Modifiers::NONE, Key::ArrowLeft),
+            !typing && input.consume_key(Modifiers::NONE, Key::ArrowRight),
         )
     });
     if edit {
         app.switch_note_mode();
     }
     if space {
-        app.play_or_pause_player_or_latest();
+        app.play_or_pause_selected();
     }
     if up {
         app.select_previous();
@@ -37,9 +44,15 @@ pub fn handle(ui: &egui::Ui, app: &mut App) -> bool {
     if down {
         app.select_next();
     }
-    if up || down {
+    if left {
+        app.seek_back(SEEK_STEP);
+    }
+    if right {
+        app.seek_forward(SEEK_STEP);
+    }
+    if up || down || left || right {
         // egui read the arrows before this to move keyboard focus to a neighbouring widget; the
-        // key went to the list, so the focus stays where the user put it.
+        // key went to the list or the player, so the focus stays where the user put it.
         ui.memory_mut(|memory| memory.move_focus(egui::FocusDirection::None));
     }
     up || down

@@ -272,7 +272,8 @@ the colours are constants in the app, and the font is an open font bundled with 
 
 | Key | Does |
 |---|---|
-| **Space** | Pauses or resumes the bounce in the player; with nothing in it, plays the selected project's latest bounce. |
+| **Space** | Plays the selected row's song: pauses or resumes the bounce in the player when it is the selected project's (whichever bounce), otherwise starts the selected project's latest bounce. So walking the list with ↑↓ and pressing Space switches songs. With no row selected, or one without bounces, it pauses or resumes the player. |
+| **← / →** | Moves the bounce in the player back or forward 5 s, within its start and end; playing or paused, it stays so. When its length is unknown (no slider either), → does nothing. |
 | **↑ / ↓** | Selects the previous or next row of the list as shown (sorted, filtered), scrolling it into view. With nothing selected, ↓ picks the first row and ↑ the last; the ends are not passed. |
 | **⌘E** | Switches the selected note between Preview and Edit (5), also while typing in it. |
 | **Esc** | Leaves a text field (filter, note, name), so the keys above work again. |
@@ -281,7 +282,7 @@ the colours are constants in the app, and the font is an open font bundled with 
   nothing, so it always works. The settings dialog keeps all keys while it is open.
 - The keys are taken before any widget sees them, so a focused button does not also react to Space,
   and the arrows do not also move the keyboard focus ring.
-- Holding Space or ⌘E acts once (the key's repeats are ignored); holding an arrow keeps moving.
+- Holding Space or ⌘E acts once (the key's repeats are ignored); holding an arrow keeps moving or seeking.
 - They are listed in faint text on the right of the footer, as Live lists them in its status bar.
 
 ## 6. Data
