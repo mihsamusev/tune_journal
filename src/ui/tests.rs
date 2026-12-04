@@ -10,7 +10,7 @@ use egui_kittest::{Harness, HarnessBuilder};
 use jiff::tz::TimeZone;
 
 use super::{list, setup, wake_after, window_events};
-use crate::app::{Adapters, App};
+use crate::app::{Adapters, App, TimerView};
 use crate::domain::category::Category;
 use crate::domain::ids::Seconds;
 use crate::domain::journal::{Journal, ProjectRecord};
@@ -26,10 +26,7 @@ const DAY: i64 = 86_400;
 /// Time carried over from `ableton-timer`, per project number.
 fn imported(seconds: &[(u128, u64)]) -> Journal {
     Journal::from_records(seconds.iter().map(|(n, seconds)| {
-        let record = ProjectRecord {
-            last_path: "/old".into(),
-            imported_seconds: Seconds::new(*seconds),
-        };
+        let record = ProjectRecord::new("/old".into(), Seconds::new(*seconds));
         (id(*n), record)
     }))
 }
@@ -424,3 +421,4 @@ mod images;
 mod live;
 mod player;
 mod relocate;
+mod timer;

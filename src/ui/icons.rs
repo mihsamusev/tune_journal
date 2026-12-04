@@ -1,4 +1,4 @@
-//! Small icon buttons: play, pause, a blue folder, a Live set and a pencil. The icons are drawn with egui
+//! Small icon buttons: play, pause, stop, a blue folder, a Live set and a pencil. The icons are drawn with egui
 //! shapes, so they need no font glyphs or image files, look the same on every machine, and copy no
 //! other app's artwork (they only resemble the folder and set file icons people know).
 
@@ -22,6 +22,14 @@ pub enum Icon {
     Set,
     /// Rename the project.
     Rename,
+    /// Start timing the project.
+    StartTimer,
+    /// Pause the running timer.
+    PauseTimer,
+    /// Resume the paused timer.
+    ResumeTimer,
+    /// Stop the timer, keeping its time.
+    StopTimer,
 }
 
 impl Icon {
@@ -33,6 +41,10 @@ impl Icon {
             Self::Folder => "Open in Finder",
             Self::Set => "Open in Ableton",
             Self::Rename => "Rename",
+            Self::StartTimer => "Start timer",
+            Self::PauseTimer => "Pause timer",
+            Self::ResumeTimer => "Resume timer",
+            Self::StopTimer => "Stop timer",
         }
     }
 }
@@ -106,11 +118,11 @@ fn paint(painter: &Painter, area: Rect, icon: Icon, ink: Color32) {
         )
     };
     match icon {
-        Icon::Play => {
+        Icon::Play | Icon::StartTimer | Icon::ResumeTimer => {
             let points = vec![at(0.15, 0.0), at(0.15, 1.0), at(1.0, 0.5)];
             painter.add(Shape::convex_polygon(points, ink, Stroke::NONE));
         }
-        Icon::Pause => {
+        Icon::Pause | Icon::PauseTimer => {
             // Green: it is what plays.
             for left in [0.1, 0.6] {
                 let bar = Rect::from_min_max(at(left, 0.0), at(left + 0.3, 1.0));
@@ -124,6 +136,9 @@ fn paint(painter: &Painter, area: Rect, icon: Icon, ink: Color32) {
             painter.rect_filled(back, 1.5, FOLDER_BACK);
             let front = Rect::from_min_max(at(0.0, 0.35), at(1.0, 0.95));
             painter.rect_filled(front, 1.5, FOLDER_FRONT);
+        }
+        Icon::StopTimer => {
+            painter.rect_filled(Rect::from_min_max(at(0.1, 0.1), at(0.9, 0.9)), 1.0, ink);
         }
         Icon::Rename => {
             // A pencil lying from bottom left (its tip) to top right.

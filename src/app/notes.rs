@@ -111,12 +111,14 @@ impl App {
     }
 
     /// Called every frame: saves the note once typing has paused for [`SAVE_DELAY`], notices a
-    /// bounce that played to its end, and checks on Live every few seconds.
+    /// bounce that played to its end, checks on Live every few seconds, and saves the timer's
+    /// heartbeat.
     ///
     /// [`SAVE_DELAY`]: crate::domain::note::SAVE_DELAY
     pub fn tick(&mut self) {
         self.poll_player();
         self.poll_live();
+        self.poll_timer();
         let now = self.clock.now();
         if self
             .note

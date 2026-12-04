@@ -119,7 +119,7 @@ pub fn assemble(scanned: Vec<ScannedProject>, journal: &Journal) -> Vec<Project>
 }
 
 /// The folder name without the ` Project` suffix Ableton adds, trimmed.
-fn display_name(folder_name: &str) -> &str {
+pub fn display_name(folder_name: &str) -> &str {
     let trimmed = folder_name.trim();
     trimmed
         .strip_suffix(" Project")
@@ -164,10 +164,7 @@ mod tests {
 
     #[test]
     fn assemble_takes_time_from_the_journal() {
-        let record = ProjectRecord {
-            last_path: "/old".into(),
-            imported_seconds: Seconds::new(7_200),
-        };
+        let record = ProjectRecord::new("/old".into(), Seconds::new(7_200));
         let journal = Journal::from_records([(id(1), record)]);
         let projects = assemble(
             vec![scanned(1, "a Project"), scanned(2, "b Project")],

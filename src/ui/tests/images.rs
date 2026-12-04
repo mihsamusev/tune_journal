@@ -121,3 +121,13 @@ fn renaming_to_a_taken_name() {
     let mut harness = harness(rendering(), app);
     snapshot(&mut harness, "renaming_to_a_taken_name");
 }
+
+/// The timer running on orc clouds: in the header and next to its time, both in green.
+#[test]
+fn timer_running() {
+    let (mut app, clock) = timer::app_with_clock();
+    app.start_timer();
+    clock.advance_millis(65_000);
+    let mut harness = harness(rendering(), app);
+    snapshot(&mut harness, "timer_running");
+}

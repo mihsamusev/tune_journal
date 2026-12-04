@@ -63,10 +63,7 @@ fn parse_legacy(text: &str) -> Result<Journal, LegacyFormatError> {
         .map(|(id, record)| {
             Ok((
                 ProjectId::parse(&id)?,
-                ProjectRecord {
-                    last_path: record.path,
-                    imported_seconds: Seconds::new(record.seconds_spent),
-                },
+                ProjectRecord::new(record.path, Seconds::new(record.seconds_spent)),
             ))
         })
         .collect::<Result<Vec<_>, InvalidProjectId>>()?;

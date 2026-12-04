@@ -80,6 +80,13 @@ impl Seconds {
     }
 }
 
+impl Seconds {
+    /// A running clock, `hh:mm:ss`: [`Seconds`]'s display with the seconds added.
+    pub fn clock(self) -> String {
+        format!("{self}:{:02}", self.0 % 60)
+    }
+}
+
 /// `hh:mm`, as `ableton-timer` printed it; hours grow past two digits.
 impl fmt::Display for Seconds {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -117,6 +124,14 @@ mod tests {
         ];
         for (seconds, shown) in cases {
             assert_eq!(Seconds::new(seconds).to_string(), shown, "{seconds}s");
+        }
+    }
+
+    #[test]
+    fn a_clock_adds_the_seconds() {
+        let cases = [(0, "00:00:00"), (3_661, "01:01:01"), (360_059, "100:00:59")];
+        for (seconds, shown) in cases {
+            assert_eq!(Seconds::new(seconds).clock(), shown, "{seconds}s");
         }
     }
 
