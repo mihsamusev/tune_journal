@@ -5,37 +5,38 @@ mod detail;
 mod icons;
 mod list;
 mod palette;
+mod settings;
 
 use eframe::egui::{self, RichText, ScrollArea};
 use jiff::tz::TimeZone;
 
-use crate::app::App;
+use crate::app::{App, Launch, Opener, Setup};
 
-/// Opens the main window and runs until it is closed.
-pub fn run(app: App, time_zone: TimeZone) -> eframe::Result {
-    let window = Window {
-        app,
-        time_zone,
-        was_focused: true,
+/// Opens the window on `launch` and runs until it is closed.
+pub fn run(launch: Launch, open: Opener<'_>, time_zone: TimeZone) -> eframe::Result {
+    let screen = match launch {
+        Launch::Ready(app) => Screen::Main(Box::new(Window::new(*app, time_zone))),
+        Launch::Setup(setup) => Screen::Setup {
+            setup,
+            open,
+            time_zone,
+        },
     };
-    eframe::run_native(
-        "tune_journal",
-        options(),
-        Box::new(|creation| {
-            setup(&creation.egui_ctx);
-            Ok(Box::new(window))
-        }),
-    )
+    run_screen(screen)
 }
 
 /// Opens a window that shows why the app could not start.
 pub fn run_error(message: String) -> eframe::Result {
+    run_screen(Screen::Error(message))
+}
+
+fn run_screen(screen: Screen<'_>) -> eframe::Result {
     eframe::run_native(
         "tune_journal",
         options(),
         Box::new(|creation| {
             setup(&creation.egui_ctx);
-            Ok(Box::new(ErrorWindow { message }))
+            Ok(Box::new(Shell { screen }))
         }),
     )
 }
@@ -57,6 +58,64 @@ fn setup(ctx: &egui::Context) {
     ctx.set_visuals_of(egui::Theme::Dark, palette::visuals());
 }
 
+/// What the window shows: the settings form before the app can start, the app, or why it cannot.
+enum Screen<'a> {
+    Setup {
+        setup: Box<Setup>,
+        /// Starts the app when the form saves.
+        open: Opener<'a>,
+        time_zone: TimeZone,
+    },
+    Main(Box<Window>),
+    Error(String),
+}
+
+struct Shell<'a> {
+    screen: Screen<'a>,
+}
+
+impl Shell<'_> {
+    /// One frame of whichever screen is up; Save on the setup form moves on to the app.
+    fn show(&mut self, ui: &mut egui::Ui) {
+        match &mut self.screen {
+            Screen::Main(window) => window.ui(ui),
+            Screen::Error(message) => error_screen(ui, message),
+            Screen::Setup {
+                setup,
+                open,
+                time_zone,
+            } => {
+                if let Some(app) = settings::setup_screen(ui, setup, open) {
+                    self.screen = Screen::Main(Box::new(Window::new(app, time_zone.clone())));
+                    ui.ctx().request_repaint();
+                }
+            }
+        }
+    }
+
+    /// The app, once it runs.
+    fn app_mut(&mut self) -> Option<&mut App> {
+        match &mut self.screen {
+            Screen::Main(window) => Some(&mut window.app),
+            Screen::Setup { .. } | Screen::Error(_) => None,
+        }
+    }
+}
+
+impl eframe::App for Shell<'_> {
+    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        self.show(ui);
+    }
+
+    /// Last chance to save if the app ends without a close request the frame loop saw; a running
+    /// timer is paused here so no time is lost. Before the app runs there is nothing to save.
+    fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
+        if let Some(app) = self.app_mut() {
+            app.quit();
+        }
+    }
+}
+
 #[derive(Debug)]
 struct Window {
     app: App,
@@ -64,8 +123,16 @@ struct Window {
     was_focused: bool,
 }
 
-impl eframe::App for Window {
-    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+impl Window {
+    fn new(app: App, time_zone: TimeZone) -> Self {
+        Self {
+            app,
+            time_zone,
+            was_focused: true,
+        }
+    }
+
+    fn ui(&mut self, ui: &mut egui::Ui) {
         let (focused, close_requested) = ui
             .ctx()
             .input(|input| (input.focused, input.viewport().close_requested()));
@@ -80,12 +147,6 @@ impl eframe::App for Window {
 
         let view = self.app.view(&self.time_zone);
         list::show(ui, &mut self.app, &view);
-    }
-
-    /// Last chance to save if the app ends without a close request the frame loop saw; a running
-    /// timer is paused here so no time is lost.
-    fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
-        self.app.quit();
     }
 }
 
@@ -126,26 +187,20 @@ fn window_events(app: &mut App, was_focused: bool, focused: bool, close_requeste
     false
 }
 
-#[derive(Debug)]
-struct ErrorWindow {
-    message: String,
-}
-
-impl eframe::App for ErrorWindow {
-    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
-        egui::CentralPanel::default_margins().show(ui, |ui| {
-            ui.heading(RichText::new("tune_journal cannot start").color(palette::ERROR));
-            ui.add_space(8.0);
-            ScrollArea::vertical().show(ui, |ui| {
-                ui.label(&self.message);
-            });
-            ui.add_space(8.0);
-            ui.label(
-                RichText::new("Fix the file named above and start the app again.")
-                    .color(palette::TEXT_DIM),
-            );
+/// Why the app cannot start (the journal, the lock, the arguments).
+fn error_screen(ui: &mut egui::Ui, message: &str) {
+    egui::CentralPanel::default_margins().show(ui, |ui| {
+        ui.heading(RichText::new("tune_journal cannot start").color(palette::ERROR));
+        ui.add_space(8.0);
+        ScrollArea::vertical().show(ui, |ui| {
+            ui.label(message);
         });
-    }
+        ui.add_space(8.0);
+        ui.label(
+            RichText::new("Fix the problem above and start the app again.")
+                .color(palette::TEXT_DIM),
+        );
+    });
 }
 
 #[cfg(test)]

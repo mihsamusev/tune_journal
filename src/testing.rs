@@ -19,6 +19,8 @@ use crate::domain::ids::ProjectId;
 use crate::domain::journal::Journal;
 use crate::domain::live::LiveStatus;
 use crate::domain::project::{ScannedProject, SetFile};
+use crate::store::config::ConfigFile;
+use crate::store::config_file::{ConfigError, ConfigStore, FolderError, Loaded};
 use crate::store::journal_file::{JournalStore, StoreError};
 use crate::store::notes::{NOTE_FILE, NoteError, NoteStore};
 use crate::vault::{FolderMover, MoveError, ProjectScanner, Scan, ScanProblem};
@@ -227,6 +229,7 @@ pub fn adapters(scanner: impl ProjectScanner + 'static, store: FakeStore) -> Ada
         player: Box::new(FakePlayer::default()),
         live: Box::new(FakeLive::default()),
         mover: Box::new(FakeMover::default()),
+        config: Box::new(FakeConfigStore::over_vault()),
     }
 }
 
@@ -385,4 +388,109 @@ pub fn with_files(
             modified: None,
         }));
     project
+}
+
+/// The config file and the folders that exist, in memory. Home is `/Users/me`.
+#[derive(Debug, Clone, Default)]
+pub struct FakeConfigStore {
+    /// The config file; `None` until saved.
+    pub file: Rc<RefCell<Option<ConfigFile>>>,
+    /// Folders that exist.
+    pub folders: Rc<RefCell<std::collections::BTreeSet<PathBuf>>>,
+    /// Every save, in order.
+    pub saves: Rc<Cell<usize>>,
+    /// The next save or folder creation fails.
+    pub fail_next: Rc<Cell<bool>>,
+}
+
+impl FakeConfigStore {
+    /// The config of [`layout`]: `/vault` with one folder per category, all there.
+    pub fn over_vault() -> Self {
+        let store = Self::default();
+        let mut file = ConfigFile::default();
+        "/vault".clone_into(&mut file.vault_root);
+        *store.file.borrow_mut() = Some(file);
+        store.folders.borrow_mut().extend(
+            ["__in_progress", "__done", "__released"].map(|name| Path::new("/vault").join(name)),
+        );
+        store
+    }
+
+    fn fail(&self) -> Option<std::io::Error> {
+        self.fail_next
+            .replace(false)
+            .then(|| std::io::Error::other("disk full"))
+    }
+}
+
+impl ConfigStore for FakeConfigStore {
+    fn home(&self) -> &Path {
+        Path::new("/Users/me")
+    }
+
+    fn read(&self) -> Loaded {
+        let Some(file) = self.file.borrow().clone() else {
+            return Loaded::Missing;
+        };
+        let path = PathBuf::from("/app/config.json");
+        let config = match file.validate(self.home()) {
+            Ok(config) => config,
+            Err(source) => {
+                return Loaded::Unusable {
+                    file,
+                    problem: ConfigError::Invalid { path, source },
+                };
+            }
+        };
+        // As the real adapter: the first missing stage folder is named.
+        match self.missing_folders(&config.layout) {
+            Ok(missing) => match missing.into_iter().next() {
+                None => Loaded::Ready { file, config },
+                Some(folder) => Loaded::Unusable {
+                    problem: ConfigError::NotAFolder { path, folder },
+                    file,
+                },
+            },
+            Err(FolderError { folder, source }) => Loaded::Unusable {
+                problem: ConfigError::FolderUnreadable {
+                    path,
+                    folder,
+                    source,
+                },
+                file,
+            },
+        }
+    }
+
+    fn missing_folders(&self, layout: &Layout) -> Result<Vec<PathBuf>, FolderError> {
+        let folders = self.folders.borrow();
+        Ok(layout
+            .stage_paths()
+            .map(|(_, folder)| folder)
+            .filter(|folder| !folders.contains(folder))
+            .collect())
+    }
+
+    fn create_folders(&self, folders: &[PathBuf]) -> Result<(), FolderError> {
+        if let (Some(source), Some(folder)) = (self.fail(), folders.first()) {
+            return Err(FolderError {
+                folder: folder.clone(),
+                source,
+            });
+        }
+        self.folders.borrow_mut().extend(folders.iter().cloned());
+        Ok(())
+    }
+
+    fn save(&self, file: &ConfigFile) -> Result<(), ConfigError> {
+        if let Some(source) = self.fail() {
+            return Err(ConfigError::Write {
+                path: "/app/config.json".into(),
+                source,
+            });
+        }
+        *self.file.borrow_mut() = Some(file.clone());
+        self.saves.set(self.saves.get() + 1);
+        Ok(())
+    }
 }

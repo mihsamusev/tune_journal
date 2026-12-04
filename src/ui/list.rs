@@ -3,7 +3,7 @@
 use eframe::egui::{self, Align, Frame, Label, Layout, Margin, Panel, RichText, Sense, TextEdit};
 use egui_extras::{Column, TableBuilder};
 
-use super::{detail, icons, palette};
+use super::{detail, icons, palette, settings};
 use crate::app::{App, ListView, LiveView, RowView};
 use crate::domain::listing::{SortColumn, SortDirection};
 
@@ -45,6 +45,7 @@ pub fn show(ui: &mut egui::Ui, app: &mut App, view: &ListView) {
                 .inner_margin(Margin::same(6)),
         )
         .show(ui, |ui| table(ui, app, view));
+    settings::dialog(ui, app);
 }
 
 fn toolbar(ui: &mut egui::Ui, app: &mut App, view: &ListView) {
@@ -95,6 +96,9 @@ fn toolbar(ui: &mut egui::Ui, app: &mut App, view: &ListView) {
             if let Some(live) = &view.live {
                 live_status(ui, live);
                 ui.separator();
+            }
+            if ui.button("Settings").clicked() {
+                app.open_settings();
             }
             if ui.button("Refresh").clicked() {
                 app.refresh();

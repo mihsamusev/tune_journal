@@ -67,8 +67,8 @@ What the design must handle, from `~/Music/Ableton/Projects` (2026-12-03):
 
 ## 4. Configuration
 
-`~/Library/Application Support/tune_journal/config.json`, created with defaults on first run and
-edited by hand in the MVP:
+`~/Library/Application Support/tune_journal/config.json`, written by the settings window (4.1) on
+first run, and edited there or by hand afterwards:
 
 ```json
 {
@@ -87,12 +87,38 @@ edited by hand in the MVP:
 - Stage folders are relative to `vault_root`. A category may list several folders. All of them are
   scanned, and **moving a project into a category targets its first folder.** The default maps one
   folder per category. Folders not listed are not scanned.
-- Validation, parsed into domain types at load (T3): every category has at least one folder, no folder
-  appears twice, each folder exists, each pattern parses. An invalid config shows an error screen that
-  names the file and the problem. The app does not fall back silently.
+- Validation, parsed into domain types at load (T3): the vault is a full path (or starts with `~/`),
+  every category has at least one folder, no folder appears twice, each folder exists, each pattern
+  parses. An invalid config opens the settings
+  window (4.1) with the problem, naming the file. The app does not fall back silently.
 - `legacy_store` is optional; see 6.3.
 - `bounce_patterns` is optional: a config written before it existed gets the three defaults above. An
   empty list finds no bounces.
+
+### 4.1 Settings window
+
+The config is edited in the app; editing `config.json` by hand still works.
+
+- **First run** (no `config.json`): the window opens on the settings form, filled with the defaults
+  above, before anything else. Nothing is written until **Save**. Closing the window without saving
+  quits, and the next start asks again.
+- **A config that cannot be used** (unreadable, invalid JSON, a missing folder, a bad pattern): the
+  same form opens instead of an error screen, filled with what could be read (the defaults if the
+  JSON is unreadable), the problem in red. Saving a valid form writes the file and the app starts.
+- **Later:** a **Settings** button in the header opens the form as a dialog over the list. Save
+  applies it at once (rescan with the new folders and patterns); Cancel drops the changes.
+- **Fields:** the vault folder (a path, with **Choose…** opening the macOS folder dialog); per
+  category its stage folders (names under the vault, one per line, at least one; the first is where
+  moves go); the bounce patterns (one per line, in order); and, on first run only, the
+  `ableton-timer` store to import (a file, with Choose…; empty means none). After the first run
+  there is a journal, so the store would not be read again and the field is hidden (its value is
+  kept).
+- **Checks while typing:** the same validation as at startup (4), shown under the field it is about.
+  Blank lines are ignored. Stage folders that do not exist are listed, with **Create missing folders**: it makes those empty
+  folders in the vault and nothing else. Save is disabled until the form is valid and every folder
+  exists.
+- Saving writes the whole file atomically (E5). Paths under the home folder are written with `~`.
+  Fields a newer build added to the file are not kept (the config is read leniently, see 4).
 
 ### Bounce patterns
 
@@ -438,6 +464,7 @@ live. `ui/` stays thin, with a few `egui_kittest` snapshot tests of the list and
 | `thiserror`, `anyhow` | typed library errors, binary errors (E2) |
 | `dirs` | Application Support path |
 | `open` | launch files with the default app |
+| `rfd` | the macOS folder and file dialogs of the settings window (4.1) |
 | `rodio` (features `playback`, `mp3`, `wav`: symphonia decoders) | in-app playback and seeking; on Linux it needs ALSA (`libasound2-dev` in CI) |
 | dev: `tempfile`, `proptest`, `insta`, `egui_kittest` | tests (X3, X5, X6) |
 
@@ -489,7 +516,6 @@ live. `ui/` stays thin, with a few `egui_kittest` snapshot tests of the list and
 
 ## 11. After the MVP
 
-- Settings window to edit the config.
 - Player: output-device choice, waveform, A/B between bounce versions.
 - Notes rendered as Markdown (e.g. `egui_commonmark`), with an edit/preview toggle. Notes are already
   stored as `.md`, so this needs no data change.

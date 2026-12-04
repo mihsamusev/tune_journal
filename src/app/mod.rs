@@ -6,10 +6,12 @@ mod notes;
 mod notices;
 mod player;
 mod relocate;
+mod settings;
 mod timer;
 mod view;
 
 pub use live::LIVE_POLL;
+pub use settings::{Launch, Opener, SettingsField, SettingsForm, SettingsView, Setup};
 pub use timer::{TimerControls, TimerView};
 pub use view::{
     BounceView, DetailView, ListView, LiveNote, LiveView, NoteView, NoteViewProblem, PlayerView,
@@ -26,6 +28,7 @@ use crate::domain::category::{Category, Layout};
 use crate::domain::journal::Journal;
 use crate::domain::listing::{ListQuery, SortColumn};
 use crate::domain::project::{Project, assemble};
+use crate::store::config_file::ConfigStore;
 use crate::store::journal_file::{JournalStore, StoreError};
 use crate::store::legacy::LegacyError;
 use crate::store::notes::NoteStore;
@@ -54,6 +57,8 @@ pub struct Adapters {
     pub live: Box<dyn LiveProbe>,
     /// Moves and renames project folders.
     pub mover: Box<dyn FolderMover>,
+    /// Reads and writes the config, for the settings window.
+    pub config: Box<dyn ConfigStore>,
 }
 
 impl std::fmt::Debug for Adapters {
@@ -73,6 +78,7 @@ pub struct App {
     player: Box<dyn AudioPlayer>,
     live_probe: Box<dyn LiveProbe>,
     mover: Box<dyn FolderMover>,
+    config_store: Box<dyn ConfigStore>,
     journal: Journal,
     projects: Vec<Project>,
     problems: Vec<String>,
@@ -98,6 +104,8 @@ pub struct App {
     renaming: Option<Renaming>,
     /// Things the user should know, kept until dismissed (rescans do not clear them).
     notices: Vec<Notice>,
+    /// The settings form, while it is open.
+    settings: Option<SettingsForm>,
 }
 
 impl std::fmt::Debug for App {
@@ -128,6 +136,7 @@ impl App {
             player,
             live,
             mover,
+            config,
         } = adapters;
         let mut journal = if let Some(journal) = store.load()? {
             journal
@@ -148,6 +157,7 @@ impl App {
             player,
             live_probe: live,
             mover,
+            config_store: config,
             journal,
             projects: Vec::new(),
             problems: Vec::new(),
@@ -162,6 +172,7 @@ impl App {
             live_checked: None,
             renaming: None,
             notices: recovered.map(Notice::Recovered).into_iter().collect(),
+            settings: None,
         };
         app.unsaved = recovered.is_some();
         app.refresh();

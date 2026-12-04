@@ -10,12 +10,12 @@ use crate::testing::{UnreadableFolder, undated};
 
 /// Per-pixel colour tolerance and how many pixels may exceed it. Explicit, so a GPU or OS update
 /// that shifts anti-aliasing is tuned here in one place rather than by regenerating every image.
-fn snapshot(harness: &mut Harness<'_, App>, name: &str) {
+fn snapshot<State>(harness: &mut Harness<'_, State>, name: &str) {
     let options = SnapshotOptions::new().threshold(0.6).max_failed_pixels(0);
     harness.snapshot_options(name, &options);
 }
 
-fn rendering() -> HarnessBuilder<App> {
+fn rendering<State>() -> HarnessBuilder<State> {
     Harness::builder()
         .wgpu()
         .with_theme(egui::Theme::Dark)
@@ -130,4 +130,23 @@ fn timer_running() {
     clock.advance_millis(65_000);
     let mut harness = harness(rendering(), app);
     snapshot(&mut harness, "timer_running");
+}
+
+#[test]
+fn settings_dialog() {
+    let store = crate::testing::FakeConfigStore::over_vault();
+    let mut harness = harness(rendering(), settings::app_with_config(&store));
+    harness.get_by_label("Settings").click();
+    harness.run();
+    snapshot(&mut harness, "settings_dialog");
+}
+
+/// First run, nothing on disk yet: the defaults, with the folders to create.
+#[test]
+fn settings_on_first_run() {
+    let store = crate::testing::FakeConfigStore::default();
+    let form = crate::app::SettingsForm::first_run(&store);
+    let opener = settings::opener(0, &std::rc::Rc::default());
+    let mut harness = settings::setup_harness(rendering(), &store, form, opener);
+    snapshot(&mut harness, "settings_on_first_run");
 }
