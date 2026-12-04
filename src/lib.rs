@@ -20,6 +20,7 @@
     )
 )]
 
+pub mod ableton;
 pub mod app;
 pub mod audio;
 pub mod clock;

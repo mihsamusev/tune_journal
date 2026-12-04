@@ -5,5 +5,6 @@ pub mod category;
 pub mod ids;
 pub mod journal;
 pub mod listing;
+pub mod live;
 pub mod note;
 pub mod project;

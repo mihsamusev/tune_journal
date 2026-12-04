@@ -85,6 +85,15 @@ pub fn button(ui: &mut egui::Ui, icon: Icon) -> Response {
     response.on_hover_text(icon.action())
 }
 
+/// A small filled circle in `colour`, for status (Live running).
+pub fn dot(ui: &mut egui::Ui, colour: Color32) -> Response {
+    let size = ui.spacing().interact_size.y * 0.5;
+    let (rect, response) = ui.allocate_exact_size(vec2(size, size), Sense::hover());
+    ui.painter()
+        .circle_filled(rect.center(), size * 0.4, colour);
+    response
+}
+
 /// Draws `icon` inside the square `area`; `ink` is the button's text colour.
 fn paint(painter: &Painter, area: Rect, icon: Icon, ink: Color32) {
     let at = |x: f32, y: f32| {

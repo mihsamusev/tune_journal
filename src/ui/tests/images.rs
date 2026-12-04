@@ -102,3 +102,11 @@ fn bounce_playing() {
     let mut harness = harness(rendering(), app);
     snapshot(&mut harness, "bounce_playing");
 }
+
+/// Live running with the selected project loaded: the header's top right and the note under the
+/// category.
+#[test]
+fn live_running_with_the_project_loaded() {
+    let mut harness = harness(rendering(), live::app_with_live_loading_orc());
+    snapshot(&mut harness, "live_running_with_the_project_loaded");
+}

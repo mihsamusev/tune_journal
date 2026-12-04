@@ -2,6 +2,9 @@
 
 use std::path::{Path, PathBuf};
 
+use jiff::tz::TimeZone;
+
+use crate::ableton::SystemLiveProbe;
 use crate::app::{Adapters, App, StartError};
 use crate::audio::RodioPlayer;
 use crate::clock::SystemClock;
@@ -86,6 +89,7 @@ pub fn start(paths: &AppPaths) -> Result<Started, StartupError> {
         clock: Box::new(SystemClock),
         launcher: Box::new(SystemLauncher::default()),
         player: Box::new(RodioPlayer::default()),
+        live: Box::new(SystemLiveProbe::new(&paths.home, TimeZone::system())),
     };
     let app = App::start(config.layout, adapters, || {
         legacy_store.as_deref().map_or(Ok(None), read_legacy)
