@@ -120,6 +120,12 @@ ListView {
                 status: None,
             },
             open_in_live: None,
+            move_to: [
+                Done,
+                Released,
+            ],
+            relocation_refused: None,
+            rename: None,
         },
     ),
     player: None,

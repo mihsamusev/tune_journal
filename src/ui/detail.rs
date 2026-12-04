@@ -6,7 +6,9 @@ use eframe::egui::{self, Align, Label, Layout, RichText, Slider, TextEdit};
 
 use super::icons::{self, Icon};
 use super::palette;
-use crate::app::{App, BounceView, ListView, NoteView, NoteViewProblem, PlayerView};
+use crate::app::{
+    App, BounceView, DetailView, ListView, NoteView, NoteViewProblem, PlayerView, RenameView,
+};
 
 /// The selected project: its fields, files, the player if it plays one of its bounces, and the note.
 pub fn show(ui: &mut egui::Ui, app: &mut App, view: &ListView) {
@@ -14,7 +16,26 @@ pub fn show(ui: &mut egui::Ui, app: &mut App, view: &ListView) {
         ui.label(RichText::new("Select a project").color(palette::TEXT_DIM));
         return;
     };
-    ui.heading(&detail.name);
+    if let Some(rename) = &detail.rename {
+        name_field(ui, app, rename);
+    } else {
+        ui.horizontal(|ui| {
+            ui.heading(&detail.name);
+            let clicked = ui
+                .add_enabled_ui(detail.relocation_refused.is_none(), |ui| {
+                    let button = icons::button(ui, Icon::Rename);
+                    match &detail.relocation_refused {
+                        Some(reason) => button.on_disabled_hover_text(reason),
+                        None => button,
+                    }
+                    .clicked()
+                })
+                .inner;
+            if clicked {
+                app.start_renaming();
+            }
+        });
+    }
     ui.horizontal(|ui| {
         ui.label(RichText::new(detail.category).color(palette::ACCENT));
         if let Some(note) = &detail.open_in_live {
@@ -28,6 +49,7 @@ pub fn show(ui: &mut egui::Ui, app: &mut App, view: &ListView) {
                 .on_hover_text(&note.reason);
         }
     });
+    move_to(ui, app, detail);
     ui.add_space(8.0);
     egui::Grid::new("detail_fields")
         .num_columns(2)
@@ -74,6 +96,57 @@ pub fn show(ui: &mut egui::Ui, app: &mut App, view: &ListView) {
     }
     ui.add_space(12.0);
     note(ui, app, &detail.note);
+}
+
+/// The project's name as a text field: Enter renames, Escape or a click elsewhere cancels. Under it
+/// the folder name it will get, or why it cannot be renamed to that.
+fn name_field(ui: &mut egui::Ui, app: &mut App, rename: &RenameView) {
+    let label = ui.label(RichText::new("Name").color(palette::TEXT_DIM));
+    let mut text = rename.text.clone();
+    let field = TextEdit::singleline(&mut text)
+        .font(egui::TextStyle::Heading)
+        .desired_width(f32::INFINITY);
+    let response = ui.add(field).labelled_by(label.id);
+    if response.changed() {
+        app.edit_name(text);
+    }
+    if response.lost_focus() {
+        if ui.input(|input| input.key_pressed(egui::Key::Enter)) {
+            app.confirm_rename();
+            // If it was refused the field stays: take the focus back now, or the next frame sees it
+            // lost and cancels. If it renamed, the field is gone and this does nothing.
+            response.request_focus();
+        } else {
+            app.cancel_renaming();
+        }
+    } else if !response.has_focus() {
+        // Just opened: type in it.
+        response.request_focus();
+    }
+    if let Some(problem) = &rename.problem {
+        ui.add(Label::new(RichText::new(problem).color(palette::ERROR)).wrap());
+    } else if let Some(folder) = &rename.folder {
+        ui.label(RichText::new(format!("Folder: {folder}")).color(palette::TEXT_DIM));
+    }
+}
+
+/// "Move to" and a button per other category; disabled, with the reason on hover, when refused.
+fn move_to(ui: &mut egui::Ui, app: &mut App, detail: &DetailView) {
+    ui.horizontal(|ui| {
+        ui.label(RichText::new("Move to").color(palette::TEXT_DIM));
+        ui.add_enabled_ui(detail.relocation_refused.is_none(), |ui| {
+            for category in &detail.move_to {
+                let button = ui.button(category.label());
+                let button = match &detail.relocation_refused {
+                    Some(reason) => button.on_disabled_hover_text(reason),
+                    None => button,
+                };
+                if button.clicked() {
+                    app.move_selected_to(*category);
+                }
+            }
+        });
+    });
 }
 
 /// A titled list of the project's files, each with what describes it (a date) and an `open` icon

@@ -1,7 +1,7 @@
 //! The bounce player (design 5.2): one bounce at a time, Play/Pause keeping the position, seeking with
 //! the slider. The audio itself is the [`AudioPlayer`](crate::audio::AudioPlayer) adapter's.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use super::{App, error_chain};
@@ -153,6 +153,19 @@ impl App {
             track.project.clone_from(&project.path);
             track.project_name.clone_from(&project.name);
         }
+    }
+
+    /// Before its folder moves: a bounce of the project in `folder` that plays is paused, and Play
+    /// continues it from the new folder. Returns whether it paused one.
+    pub(super) fn pause_track_in(&mut self, folder: &Path) -> bool {
+        let playing_here = self
+            .track
+            .as_ref()
+            .is_some_and(|track| track.playing() && track.project == folder);
+        if playing_here {
+            self.play_or_pause();
+        }
+        playing_here
     }
 
     /// Where the slider is: being dragged, playing, or paused.

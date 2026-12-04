@@ -4,12 +4,13 @@
 mod live;
 mod notes;
 mod player;
+mod relocate;
 mod view;
 
 pub use live::LIVE_POLL;
 pub use view::{
     BounceView, DetailView, ListView, LiveNote, LiveView, NoteView, NoteViewProblem, PlayerView,
-    RowView, SaveStatus, SetView, TabView,
+    RenameView, RowView, SaveStatus, SetView, TabView,
 };
 
 use std::path::PathBuf;
@@ -25,10 +26,11 @@ use crate::domain::project::{Project, assemble};
 use crate::store::journal_file::{JournalStore, StoreError};
 use crate::store::legacy::LegacyError;
 use crate::store::notes::NoteStore;
-use crate::vault::ProjectScanner;
+use crate::vault::{FolderMover, ProjectScanner};
 
 use notes::OpenNote;
 use player::Track;
+use relocate::Renaming;
 
 /// The app's connections to the outside world, passed in so tests can fake them (S3).
 pub struct Adapters {
@@ -46,6 +48,8 @@ pub struct Adapters {
     pub player: Box<dyn AudioPlayer>,
     /// Tells whether Ableton Live runs and what it has loaded.
     pub live: Box<dyn LiveProbe>,
+    /// Moves and renames project folders.
+    pub mover: Box<dyn FolderMover>,
 }
 
 impl std::fmt::Debug for Adapters {
@@ -64,6 +68,7 @@ pub struct App {
     launcher: Box<dyn Launcher>,
     player: Box<dyn AudioPlayer>,
     live_probe: Box<dyn LiveProbe>,
+    mover: Box<dyn FolderMover>,
     journal: Journal,
     projects: Vec<Project>,
     problems: Vec<String>,
@@ -83,6 +88,8 @@ pub struct App {
     live: crate::domain::live::LiveStatus,
     /// When Live was last checked; `None` before the first check.
     live_checked: Option<jiff::Timestamp>,
+    /// The selected project's name being edited, if it is.
+    renaming: Option<Renaming>,
 }
 
 impl std::fmt::Debug for App {
@@ -112,6 +119,7 @@ impl App {
             launcher,
             player,
             live,
+            mover,
         } = adapters;
         let journal = if let Some(journal) = store.load()? {
             journal
@@ -129,6 +137,7 @@ impl App {
             launcher,
             player,
             live_probe: live,
+            mover,
             journal,
             projects: Vec::new(),
             problems: Vec::new(),
@@ -140,6 +149,7 @@ impl App {
             track: None,
             live: crate::domain::live::LiveStatus::NotRunning,
             live_checked: None,
+            renaming: None,
         };
         app.refresh();
         Ok(app)
@@ -261,6 +271,7 @@ impl App {
         }
         self.open_note(path.clone());
         self.selected = Some(path);
+        self.renaming = None;
     }
 }
 

@@ -1,4 +1,4 @@
-//! Small icon buttons: play, pause, a blue folder and a Live set. The icons are drawn with egui
+//! Small icon buttons: play, pause, a blue folder, a Live set and a pencil. The icons are drawn with egui
 //! shapes, so they need no font glyphs or image files, look the same on every machine, and copy no
 //! other app's artwork (they only resemble the folder and set file icons people know).
 
@@ -20,6 +20,8 @@ pub enum Icon {
     Folder,
     /// Open a set in Ableton.
     Set,
+    /// Rename the project.
+    Rename,
 }
 
 impl Icon {
@@ -30,6 +32,7 @@ impl Icon {
             Self::Pause => "Pause",
             Self::Folder => "Open in Finder",
             Self::Set => "Open in Ableton",
+            Self::Rename => "Rename",
         }
     }
 }
@@ -121,6 +124,18 @@ fn paint(painter: &Painter, area: Rect, icon: Icon, ink: Color32) {
             painter.rect_filled(back, 1.5, FOLDER_BACK);
             let front = Rect::from_min_max(at(0.0, 0.35), at(1.0, 0.95));
             painter.rect_filled(front, 1.5, FOLDER_FRONT);
+        }
+        Icon::Rename => {
+            // A pencil lying from bottom left (its tip) to top right.
+            let body = vec![
+                at(0.12, 0.72),
+                at(0.82, 0.02),
+                at(0.98, 0.18),
+                at(0.28, 0.88),
+            ];
+            painter.add(Shape::convex_polygon(body, ink, Stroke::NONE));
+            let tip = vec![at(0.05, 0.95), at(0.12, 0.72), at(0.28, 0.88)];
+            painter.add(Shape::convex_polygon(tip, ink, Stroke::NONE));
         }
         Icon::Set => {
             // Like a Live set's document icon: a dark page, its corner folded over in grey, and

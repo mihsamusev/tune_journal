@@ -21,7 +21,7 @@ use crate::domain::live::LiveStatus;
 use crate::domain::project::{ScannedProject, SetFile};
 use crate::store::journal_file::{JournalStore, StoreError};
 use crate::store::notes::{NOTE_FILE, NoteError, NoteStore};
-use crate::vault::{ProjectScanner, Scan, ScanProblem};
+use crate::vault::{FolderMover, MoveError, ProjectScanner, Scan, ScanProblem};
 
 pub fn id(n: u128) -> ProjectId {
     ProjectId::parse(&uuid::Uuid::from_u128(n).to_string()).unwrap()
@@ -226,6 +226,49 @@ pub fn adapters(scanner: impl ProjectScanner + 'static, store: FakeStore) -> Ada
         launcher: Box::new(FakeLauncher::default()),
         player: Box::new(FakePlayer::default()),
         live: Box::new(FakeLive::default()),
+        mover: Box::new(FakeMover::default()),
+    }
+}
+
+/// Moves projects in `vault` (a fake scanner's results) and their notes, as a rename on disk would;
+/// refuses a destination where the vault has a project, and can be told to fail.
+#[derive(Clone, Default)]
+pub struct FakeMover {
+    pub vault: FakeScanner,
+    pub notes: FakeNotes,
+    /// Each move: from, to.
+    pub moves: Rc<RefCell<Vec<(PathBuf, PathBuf)>>>,
+    pub fail: Rc<Cell<bool>>,
+}
+
+impl FolderMover for FakeMover {
+    fn move_folder(&self, from: &Path, to: &Path) -> Result<(), MoveError> {
+        if self.fail.get() {
+            return Err(MoveError::Io {
+                action: "cannot move it to",
+                path: to.to_owned(),
+                source: std::io::Error::other("disk ejected"),
+            });
+        }
+        let mut projects = self.vault.0.borrow_mut();
+        if projects.iter().any(|project| project.path == to) {
+            return Err(MoveError::Exists(to.to_owned()));
+        }
+        for project in projects.iter_mut().filter(|project| project.path == from) {
+            project.path = to.to_owned();
+            project.folder_name = to.file_name().unwrap().to_string_lossy().into_owned();
+            project.category = match to.parent().unwrap().file_name().unwrap().to_str() {
+                Some("__done") => Category::Done,
+                Some("__released") => Category::Released,
+                _ => Category::InProgress,
+            };
+        }
+        self.notes
+            .move_folder(&from.to_string_lossy(), &to.to_string_lossy());
+        self.moves
+            .borrow_mut()
+            .push((from.to_owned(), to.to_owned()));
+        Ok(())
     }
 }
 

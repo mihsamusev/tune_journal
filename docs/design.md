@@ -149,8 +149,16 @@ One window (egui/eframe). Left: the project list. Right: details of the selected
 - **Bounces.** All matching files, highest version first, each with ▶ (the player here, 5.2; ⏸ while
   that bounce plays, and the bounce turns green). No Open: to hand a bounce to another app, open the
   project folder. Sets and bounces are only top-level files of the project folder.
-- **Move to.** One button per other category. Disabled, with a tooltip saying why, while the project's
-  timer is active or one of its sets is open in Ableton (7.1).
+- **Move to.** One button per other category, under the category. Disabled, with a tooltip saying
+  why, while the project's timer is active, one of its sets is open in Ableton (7.1), or it is a
+  copied project (duplicate ID). A refused or failed move shows in the problem banner.
+- **Rename.** A pencil icon after the project's name ("Rename"), disabled for the same reasons as Move.
+  The name becomes a text field holding the display name: Enter renames, Escape or clicking
+  elsewhere cancels. Under it, dimmed, the folder name it will get. Only the folder is renamed, and
+  its ` Project` suffix is kept when it has one: sets, bounces and the note keep their names, and
+  sample references inside the folder are relative, so Live still finds them. (Live's Open Recent
+  loses it; sets are opened from here.) A name that cannot be used (empty, only spaces, `/`, `.`,
+  `..`) or is taken shows in red under the field, and editing goes on.
 - **Notes.** A plain-text multi-line editor (Markdown rendering comes later, see 11). Saved after typing stops for 1 s, when the selection changes, and on
   quit.
 - **Errors** (move refused, file vanished, duplicate ID) appear as a dismissible banner that names the
@@ -310,9 +318,19 @@ its own journal and lock, so a trial run works beside the normal app.
 | Operation | Behaviour |
 |---|---|
 | **Scan** | For each configured stage folder, read its direct child directories. Keep those with a top-level `.als`. Read or create the marker. Collect sets (name, mtime) and bounces. Two folders with the same ID (a copied project) are both shown with an error badge and excluded from timer and move until one marker is deleted. Unlike `ableton-timer`, the whole scan does not abort. |
-| **Move** | `rename(project, target_stage/<folder name>)`. Refused if the destination exists, if the project's timer is active, if one of its sets is open in Ableton (7.1), or across volumes (`EXDEV`: no copy and delete in the MVP). Updates `last_path`, then rescans. If the player is playing a bounce from this project, it stops first. |
+| **Move** | `rename(project, target_stage/<folder name>)`, into the category's first stage folder. Refused if the destination exists, if the project's timer is active, if one of its sets is open in Ableton (7.1), if it is a copied project, or across volumes (`EXDEV`: no copy and delete in the MVP). See below. |
+| **Rename** | `rename(project, <stage>/<new name>[ Project])`: the same operation and refusals as Move, within the stage folder. A change of case only (`orc clouds` → `Orc Clouds`) is allowed on a case-insensitive disk, where the "destination" is the folder itself. |
 | **Open set** | `open <file.als>` (default app, i.e. Ableton). |
 | **Open folder** | `open <folder>` (Finder shows the project folder's contents). |
+
+A move or rename, in order: Live is checked again (not taken from the last poll); the note is saved,
+and the move is refused if it cannot be (its text would otherwise be written into a folder that is
+gone); a bounce of the project that plays is paused (Play continues it from the new folder); the
+folder is renamed; the vault is rescanned. The selection, the note and the player follow the project
+by ID, and the rescan records its new `last_path` in the journal, so its time follows it. The adapter
+(`FolderMover` trait, `vault/`) checks that the destination does not exist, then renames. A folder
+created in between would have to be empty to be replaced, since `rename` never replaces a non-empty
+folder, so no data can be lost to that race; an atomic no-replace rename would need `libc`.
 
 Launching runs `open` (`xdg-open` on Linux) through `std::process::Command` behind a `Launcher` trait,
 so tests record calls instead of opening apps. No crate needed for that.
@@ -374,7 +392,7 @@ src/
     legacy.rs      ableton-timer store.json reader
     config.rs      config load / default creation
     notes.rs       notes read/write
-  vault/           filesystem adapter: VaultScanner trait, scan, markers, move
+  vault/           filesystem adapter: ProjectScanner and FolderMover traits, scan, markers, move
   launch.rs        Launcher trait + `open` adapter
   audio.rs         AudioPlayer trait + rodio adapter
   ableton.rs       LiveProbe trait + adapter (pgrep, newest Log.txt); domain/live.rs decides
@@ -443,7 +461,8 @@ live. `ui/` stays thin, with a few `egui_kittest` snapshot tests of the list and
    words. (The Project Path row's Open button came
    earlier, on its own.)
 4. **Player:** in-app playback with play/pause and seek.
-5. **Move between categories,** including the Ableton open-set check.
+5. **Move between categories, and rename,** using the Ableton open-set check (which came first, in
+   its own PR).
 6. **Timer:** state machine, persistence, heartbeat, crash recovery, header controls. It also adds the
    "refused while the timer is active" rule to moves (5).
 

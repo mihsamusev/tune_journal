@@ -148,6 +148,23 @@ pub struct DetailView {
     pub note: NoteView,
     /// Whether it is open in Live, and why.
     pub open_in_live: Option<LiveNote>,
+    /// The categories it can be moved to.
+    pub move_to: Vec<Category>,
+    /// Why it cannot be moved or renamed now (the buttons are disabled), as of the last check.
+    pub relocation_refused: Option<String>,
+    /// Its name being edited, if it is.
+    pub rename: Option<RenameView>,
+}
+
+/// The name field of a project being renamed.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RenameView {
+    /// What is in the field.
+    pub text: String,
+    /// The folder name it will get, if the name can be used.
+    pub folder: Option<String>,
+    /// Why it cannot be renamed to that, if so.
+    pub problem: Option<String>,
 }
 
 /// A set in the detail pane.
@@ -363,6 +380,7 @@ impl App {
             .filter(|track| track.playing() && track.project == project.path);
         let mut detail = detail(project, self.note_view(), time_zone);
         detail.open_in_live = self.live_note(project, time_zone);
+        self.relocation_view(project, &mut detail);
         for bounce in &mut detail.bounces {
             bounce.playing = playing.is_some_and(|track| track.file_name == bounce.file_name);
         }
@@ -417,6 +435,9 @@ fn detail(project: &Project, note: NoteView, time_zone: &TimeZone) -> DetailView
             .collect(),
         note,
         open_in_live: None,
+        move_to: Vec::new(),
+        relocation_refused: None,
+        rename: None,
     }
 }
 

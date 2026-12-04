@@ -125,6 +125,15 @@ impl Layout {
         &self.root
     }
 
+    /// Where projects moved into `category` go: its first stage folder.
+    pub fn move_target(&self, category: Category) -> Option<PathBuf> {
+        self.folders
+            .iter()
+            .find(|(listed, _)| *listed == category)
+            .and_then(|(_, folders)| folders.first())
+            .map(|folder| self.root.join(folder.as_str()))
+    }
+
     /// Every stage folder's full path with its category.
     pub fn stage_paths(&self) -> impl Iterator<Item = (Category, PathBuf)> + '_ {
         self.folders.iter().flat_map(|(category, folders)| {
@@ -184,6 +193,15 @@ mod tests {
                 (Category::Done, PathBuf::from("/vault/__done")),
                 (Category::Released, PathBuf::from("/vault/__released")),
             ]
+        );
+    }
+
+    #[test]
+    fn projects_move_into_the_first_folder_of_a_category() {
+        let layout = layout(&["__wip", "__ideas"], &["__done"], &["__released"]).unwrap();
+        assert_eq!(
+            layout.move_target(Category::InProgress),
+            Some(PathBuf::from("/vault/__wip"))
         );
     }
 
