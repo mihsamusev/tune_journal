@@ -3,14 +3,15 @@
 use eframe::egui::{self, Align, Frame, Label, Layout, Margin, Panel, RichText, Sense, TextEdit};
 use egui_extras::{Column, TableBuilder};
 
-use super::{detail, icons, palette, settings};
+use super::{detail, icons, palette, settings, shortcuts};
 use crate::app::{App, ListView, LiveView, RowView};
 use crate::domain::listing::{SortColumn, SortDirection};
 
 const ROW_HEIGHT: f32 = 22.0;
 
 /// Draws the whole window for `view`, sending clicks to `app`.
-pub fn show(ui: &mut egui::Ui, app: &mut App, view: &ListView) {
+/// `scroll_to_selection` brings the selected row into view (it was moved by a key).
+pub fn show(ui: &mut egui::Ui, app: &mut App, view: &ListView, scroll_to_selection: bool) {
     Panel::top("toolbar")
         .frame(
             Frame::new()
@@ -44,7 +45,7 @@ pub fn show(ui: &mut egui::Ui, app: &mut App, view: &ListView) {
                 .fill(palette::SURFACE)
                 .inner_margin(Margin::same(6)),
         )
-        .show(ui, |ui| table(ui, app, view));
+        .show(ui, |ui| table(ui, app, view, scroll_to_selection));
     settings::dialog(ui, app);
 }
 
@@ -143,10 +144,15 @@ fn footer(ui: &mut egui::Ui, app: &mut App, view: &ListView) {
             ui.add(Label::new(RichText::new(notice).color(palette::ACCENT)).wrap());
         });
     }
-    ui.label(RichText::new(&view.footer).color(palette::TEXT_DIM));
+    ui.horizontal(|ui| {
+        ui.label(RichText::new(&view.footer).color(palette::TEXT_DIM));
+        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            ui.label(RichText::new(shortcuts::HINTS).color(palette::TEXT_DIM.gamma_multiply(0.8)));
+        });
+    });
 }
 
-fn table(ui: &mut egui::Ui, app: &mut App, view: &ListView) {
+fn table(ui: &mut egui::Ui, app: &mut App, view: &ListView, scroll_to_selection: bool) {
     let columns = [
         ("Name", SortColumn::Name),
         ("Category", SortColumn::Category),
@@ -156,7 +162,11 @@ fn table(ui: &mut egui::Ui, app: &mut App, view: &ListView) {
     ];
     let mut clicked_header = None;
     let mut clicked_row = None;
-    TableBuilder::new(ui)
+    let mut builder = TableBuilder::new(ui);
+    if scroll_to_selection && let Some(index) = view.rows.iter().position(|row| row.selected) {
+        builder = builder.scroll_to_row(index, None);
+    }
+    builder
         .striped(true)
         .sense(Sense::click())
         .cell_layout(Layout::left_to_right(Align::Center))

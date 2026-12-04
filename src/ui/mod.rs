@@ -7,6 +7,7 @@ mod list;
 mod markdown;
 mod palette;
 mod settings;
+mod shortcuts;
 
 use eframe::egui::{self, RichText, ScrollArea};
 use jiff::tz::TimeZone;
@@ -146,9 +147,16 @@ impl Window {
         }
         ui.ctx().request_repaint_after(wake_after(&self.app));
 
-        let view = self.app.view(&self.time_zone);
-        list::show(ui, &mut self.app, &view);
+        main_frame(ui, &mut self.app, &self.time_zone);
     }
+}
+
+/// The main window's content for one frame: shortcut keys first, then the list for the state they
+/// leave.
+fn main_frame(ui: &mut egui::Ui, app: &mut App, time_zone: &TimeZone) {
+    let moved = shortcuts::handle(ui, app);
+    let view = app.view(time_zone);
+    list::show(ui, app, &view, moved);
 }
 
 /// When the next frame must run even without input, since egui only redraws on input.
