@@ -156,7 +156,7 @@ One window (egui/eframe). Left: the project list. Right: details of the selected
   that bounce plays, and the bounce turns green). No Open: to hand a bounce to another app, open the
   project folder. Sets and bounces are only top-level files of the project folder.
 - **Move to.** One button per other category, under the category. Disabled, with a tooltip saying
-  why, while the project's timer is active, one of its sets is open in Ableton (7.1), or it is a
+  why, while the project's timer is active (running or paused: Stop it first), one of its sets is open in Ableton (7.1), or it is a
   copied project (duplicate ID). A refused or failed move shows in the problem banner.
 - **Rename.** A pencil icon after the project's name ("Rename"), disabled for the same reasons as Move.
   The name becomes a text field holding the display name: Enter renames, Escape or clicking
@@ -504,3 +504,5 @@ live. `ui/` stays thin, with a few `egui_kittest` snapshot tests of the list and
 
 None at the moment. Resolved in review: playback is in-app from the MVP. Stop asks for no note. The
 default config maps one folder per category. Moves are blocked while a set is open in Ableton.
+Resolved with milestone 6: quitting pauses a running timer (6.2), and a paused timer counts as
+active, so it blocks moves and renames like a running one until it is stopped (5, 7).
