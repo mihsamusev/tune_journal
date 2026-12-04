@@ -423,3 +423,4 @@ mod images;
 
 mod live;
 mod player;
+mod relocate;

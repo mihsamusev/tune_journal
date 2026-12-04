@@ -14,7 +14,7 @@ use crate::store::instance_lock::{InstanceLock, LockError};
 use crate::store::journal_file::JsonJournalStore;
 use crate::store::legacy::read_legacy;
 use crate::store::notes::FsNotes;
-use crate::vault::FsScanner;
+use crate::vault::{FsMover, FsScanner};
 
 /// Where the app keeps its files.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -90,6 +90,7 @@ pub fn start(paths: &AppPaths) -> Result<Started, StartupError> {
         launcher: Box::new(SystemLauncher::default()),
         player: Box::new(RodioPlayer::default()),
         live: Box::new(SystemLiveProbe::new(&paths.home, TimeZone::system())),
+        mover: Box::new(FsMover),
     };
     let app = App::start(config.layout, adapters, || {
         legacy_store.as_deref().map_or(Ok(None), read_legacy)

@@ -110,3 +110,14 @@ fn live_running_with_the_project_loaded() {
     let mut harness = harness(rendering(), live::app_with_live_loading_orc());
     snapshot(&mut harness, "live_running_with_the_project_loaded");
 }
+
+/// The name being edited to one that is taken: the reason in red under the field.
+#[test]
+fn renaming_to_a_taken_name() {
+    let (mut app, _mover) = relocate::app_with_mover();
+    app.start_renaming();
+    app.edit_name("last 2 neurons".to_owned());
+    app.confirm_rename();
+    let mut harness = harness(rendering(), app);
+    snapshot(&mut harness, "renaming_to_a_taken_name");
+}
