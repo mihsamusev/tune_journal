@@ -6,7 +6,7 @@ use std::time::Duration;
 use jiff::Timestamp;
 use jiff::tz::TimeZone;
 
-use super::App;
+use super::{App, TimerControls, TimerView};
 use crate::domain::category::Category;
 use crate::domain::listing::{SortColumn, SortDirection, Summary};
 use crate::domain::live::{LiveStatus, OpenInLive};
@@ -28,6 +28,10 @@ pub struct ListView {
     pub footer: String,
     /// Problems from the last refresh, one line each.
     pub problems: Vec<String>,
+    /// Things to know, each kept until dismissed.
+    pub notices: Vec<String>,
+    /// The timer, unless idle; shown in the header wherever you are.
+    pub timer: Option<TimerView>,
     /// The selected project, if any.
     pub detail: Option<DetailView>,
     /// The bounce in the player, if any; shown in the header wherever you are.
@@ -130,8 +134,10 @@ pub struct DetailView {
     pub name: String,
     /// Category label.
     pub category: &'static str,
-    /// Time spent, `hh:mm`.
+    /// Time spent, `hh:mm`, or `hh:mm:ss` while its timer is on.
     pub time_spent: String,
+    /// The timer buttons.
+    pub timer: TimerControls,
     /// Last edited, local time.
     pub last_edited: String,
     /// The project folder's name, as shown.
@@ -287,6 +293,8 @@ impl App {
                 .chain(&self.lost_notes)
                 .cloned()
                 .collect(),
+            notices: self.notice_texts(time_zone),
+            timer: self.timer_view(),
             detail: self
                 .selected
                 .as_ref()
@@ -380,6 +388,7 @@ impl App {
             .filter(|track| track.playing() && track.project == project.path);
         let mut detail = detail(project, self.note_view(), time_zone);
         detail.open_in_live = self.live_note(project, time_zone);
+        (detail.timer, detail.time_spent) = self.timer_controls(project);
         self.relocation_view(project, &mut detail);
         for bounce in &mut detail.bounces {
             bounce.playing = playing.is_some_and(|track| track.file_name == bounce.file_name);
@@ -392,7 +401,7 @@ impl App {
             path: project.path.clone(),
             name: project.name.clone(),
             category: project.category.label(),
-            time_spent: project.time_spent.to_string(),
+            time_spent: self.shown_time(project).to_string(),
             last_edited: format_date(project.last_edited, time_zone),
             latest_bounce: project.latest_bounce().map_or_else(
                 || NO_DATE.to_owned(),
@@ -409,6 +418,7 @@ fn detail(project: &Project, note: NoteView, time_zone: &TimeZone) -> DetailView
         name: project.name.clone(),
         category: project.category.label(),
         time_spent: project.time_spent.to_string(),
+        timer: TimerControls::Start { refused: None },
         last_edited: format_date(project.last_edited, time_zone),
         folder: project.path.file_name().map_or_else(
             || project.path.display().to_string(),

@@ -16,10 +16,7 @@ use crate::testing::{
 fn legacy(n: u128, path: &str, seconds: u64) -> Journal {
     Journal::from_records([(
         id(n),
-        ProjectRecord {
-            last_path: PathBuf::from(path),
-            imported_seconds: Seconds::new(seconds),
-        },
+        ProjectRecord::new(PathBuf::from(path), Seconds::new(seconds)),
     )])
 }
 
@@ -253,20 +250,8 @@ fn view_snapshot() {
         undated(3, "no date Project", Category::Done),
     ]);
     let journal = Journal::from_records([
-        (
-            id(1),
-            ProjectRecord {
-                last_path: "/x".into(),
-                imported_seconds: Seconds::new(45_600),
-            },
-        ),
-        (
-            id(2),
-            ProjectRecord {
-                last_path: "/y".into(),
-                imported_seconds: Seconds::new(3_600),
-            },
-        ),
+        (id(1), ProjectRecord::new("/x".into(), Seconds::new(45_600))),
+        (id(2), ProjectRecord::new("/y".into(), Seconds::new(3_600))),
     ]);
     let mut app = start(&scanner, &FakeStore::default(), Some(journal));
     app.select("/vault/__in_progress/orc clouds Project".into());

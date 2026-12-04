@@ -133,9 +133,15 @@ One window (egui/eframe). Left: the project list. Right: details of the selected
   is the folder name without its trailing ` Project`. The footer reads "Time Spent 19 h 50 min across
   54 projects" for the visible rows. Rows with no bounce show `—`. Column borders can be dragged.
   Time is always labelled "Time Spent", never just "Time", so it is not read as a track's length.
-- **Timer.** At most one timer is active, app-wide. Its project, elapsed total and controls stay in the
-  header, so it remains visible while you browse. Start on another project while one runs: the running
-  one is stopped first (its time is saved) and a toast says so.
+- **Timer.** At most one timer is active (running or paused), app-wide. Its project, total time
+  (`hh:mm:ss`, green while it counts) and Pause/Resume and Stop stay in the header, so it remains
+  visible while you browse. Next to the selected project's Time Spent: ▶ ("Start timer"), or
+  Pause/Resume and Stop when the timer is on that project. Start on another project while one is on:
+  that one is stopped first (its time is saved) and a notice says so. Copied projects (duplicate ID)
+  cannot be timed. The list's Time Spent counts while the timer runs; the footer total catches up
+  when it pauses or stops.
+- **Notices** (the timer switched project, time recovered after a crash) sit above the footer until
+  dismissed with OK; unlike problems, a rescan does not clear them.
 - **Icon buttons.** Actions next to files are small drawn icons, not words; hover text says what each
   does. A blue folder opens the project folder in Finder ("Open in Finder"), a dark page with a
   grey folded corner and coloured clips on it, like a Live set's file icon, opens a set in Ableton
@@ -239,7 +245,7 @@ E5):
 
 ```json
 {
-  "version": 1,
+  "version": 2,
   "projects": {
     "3f2a…": {
       "last_path": "/Users/…/__in_progress/orc clouds Project",
@@ -259,8 +265,11 @@ E5):
   `heartbeat`).
 - Timestamps are UTC (RFC 3339) via `jiff`.
 - Unknown fields are refused, not ignored, so an older build cannot load a newer journal and drop
-  fields on its next save. Every new field bumps `version` (the timer's `intervals` and `timer` make
-  it version 2).
+  fields on its next save. Every new field bumps `version`: the timer's `intervals` and `timer` made
+  it version 2. A version 1 journal (no intervals, no timer) loads as it is and is written back as
+  version 2, so every project keeps its path and imported time (a property test checks this).
+- A `timer` on a project the journal has no record of is refused at load, so time always has a
+  record to go to.
 
 ### 6.2 Timer state machine (domain, pure)
 
@@ -271,7 +280,16 @@ Paused ──resume──▶ Running{p, now}
 Running|Paused ──stop──▶ Idle          closes the open interval, if any
 ```
 
-- Every transition is saved immediately. While running, the app saves a `heartbeat` every 60 s.
+- Every transition is saved immediately. While running, the app saves a `heartbeat` every 60 s. A
+  failed save shows once in the problem banner and is retried at the next heartbeat, transition or
+  refresh.
+- **Quitting** pauses a running timer at that moment, so its time is kept to the second and nothing
+  counts while the app is closed. The next start shows it paused.
+- A clock set back never makes negative time: a span whose end is before its start counts zero.
+- Spans keep the clock's sub-second precision and are added up exactly; a total is cut to whole
+  seconds only for display, so many short spans lose nothing.
+- The heartbeat is saved from the frame loop, which keeps running while the window is minimized
+  (checked on macOS: frames and a fresh heartbeat while minimized).
 - **Crash recovery.** If startup finds a `running` timer, the app closes the interval at `heartbeat`
   and leaves the timer `Paused`. A banner says how much time was kept, so a crash loses at most 60 s.
   This replaces `ableton-timer`'s "Ctrl-C loses the whole session".
@@ -385,7 +403,10 @@ src/
     ids.rs         ProjectId, Seconds
     category.rs    Category, stage-folder mapping, config validation
     bounce.rs      BouncePattern parse + match, latest-bounce selection
-    timer.rs       Timer state machine, intervals, crash recovery
+    journal/       Journal (records, version, migration) and timer.rs: the timer state machine,
+                   intervals, crash recovery
+    relocate.rs    where a move or rename puts a folder, and what refuses it
+    live.rs        reading Live's log, is a project open in Live
     project.rs     Project, totals, sorting and filtering for the list
   store/           persistence adapters (the only writers, E5)
     journal.rs     JournalStore trait + JSON adapter, atomic write
@@ -413,7 +434,7 @@ live. `ui/` stays thin, with a few `egui_kittest` snapshot tests of the list and
 | `eframe` / `egui` | GUI (pure Rust, single binary, fast to iterate) |
 | `serde`, `serde_json` | config, journal, legacy store |
 | `uuid` | project IDs (parse and create markers) |
-| `jiff` | timestamps and local-time display |
+| `jiff` (feature `serde`) | timestamps, local-time display, timestamps in the journal |
 | `thiserror`, `anyhow` | typed library errors, binary errors (E2) |
 | `dirs` | Application Support path |
 | `open` | launch files with the default app |
@@ -464,7 +485,7 @@ live. `ui/` stays thin, with a few `egui_kittest` snapshot tests of the list and
 5. **Move between categories, and rename,** using the Ableton open-set check (which came first, in
    its own PR).
 6. **Timer:** state machine, persistence, heartbeat, crash recovery, header controls. It also adds the
-   "refused while the timer is active" rule to moves (5).
+   "refused while the timer is active" rule to moves and renames (5).
 
 ## 11. After the MVP
 

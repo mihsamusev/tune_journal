@@ -83,11 +83,16 @@ ListView {
     ),
     footer: "Time Spent 13 h 40 min across 4 projects",
     problems: [],
+    notices: [],
+    timer: None,
     detail: Some(
         DetailView {
             name: "orc clouds",
             category: "In progress",
             time_spent: "12:40",
+            timer: Start {
+                refused: None,
+            },
             last_edited: "03.12.25 14:02",
             folder: "orc clouds Project",
             path: "/vault/__in_progress/orc clouds Project",

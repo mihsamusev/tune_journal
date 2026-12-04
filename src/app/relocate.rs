@@ -109,10 +109,11 @@ impl App {
 
     /// Why `project` cannot be moved or renamed now, as of the last check of Live.
     fn refusal_reason(&self, project: &Project) -> Option<String> {
-        let reason = match refusal(project, &self.live)? {
+        let reason = match refusal(project, &self.live, self.journal.timer())? {
             Refusal::Copied(_) => {
                 "It is a copied project: delete one copy's .ableton-timer-id first.".to_owned()
             }
+            Refusal::TimerActive => "Its timer is on. Stop it first.".to_owned(),
             Refusal::OpenInLive(OpenInLive::Loaded) => {
                 "Live has its set loaded. Quit Live first.".to_owned()
             }

@@ -8,6 +8,7 @@ use super::icons::{self, Icon};
 use super::palette;
 use crate::app::{
     App, BounceView, DetailView, ListView, NoteView, NoteViewProblem, PlayerView, RenameView,
+    TimerControls,
 };
 
 /// The selected project: its fields, files, the player if it plays one of its bounces, and the note.
@@ -56,7 +57,7 @@ pub fn show(ui: &mut egui::Ui, app: &mut App, view: &ListView) {
         .spacing([12.0, 4.0])
         .show(ui, |ui| {
             ui.label(RichText::new("Time Spent").color(palette::TEXT_DIM));
-            ui.label(&detail.time_spent);
+            ui.horizontal(|ui| timer(ui, app, detail));
             ui.end_row();
             ui.label(RichText::new("Last edited").color(palette::TEXT_DIM));
             ui.label(&detail.last_edited);
@@ -127,6 +128,46 @@ fn name_field(ui: &mut egui::Ui, app: &mut App, rename: &RenameView) {
         ui.add(Label::new(RichText::new(problem).color(palette::ERROR)).wrap());
     } else if let Some(folder) = &rename.folder {
         ui.label(RichText::new(format!("Folder: {folder}")).color(palette::TEXT_DIM));
+    }
+}
+
+/// The project's time and its timer buttons: Start, or Pause/Resume and Stop while its timer is on.
+/// The time is green while it counts.
+fn timer(ui: &mut egui::Ui, app: &mut App, detail: &DetailView) {
+    let mut time = RichText::new(&detail.time_spent);
+    if detail.timer == TimerControls::Running {
+        time = time.color(palette::PLAYING);
+    }
+    ui.label(time);
+    match &detail.timer {
+        TimerControls::Start { refused } => {
+            let clicked = ui
+                .add_enabled_ui(refused.is_none(), |ui| {
+                    let button = icons::button(ui, Icon::StartTimer);
+                    match refused {
+                        Some(reason) => button.on_disabled_hover_text(reason),
+                        None => button,
+                    }
+                    .clicked()
+                })
+                .inner;
+            if clicked {
+                app.start_timer();
+            }
+        }
+        TimerControls::Running | TimerControls::Paused => {
+            let pause_or_resume = if detail.timer == TimerControls::Running {
+                Icon::PauseTimer
+            } else {
+                Icon::ResumeTimer
+            };
+            if icons::button(ui, pause_or_resume).clicked() {
+                app.pause_or_resume_timer();
+            }
+            if icons::button(ui, Icon::StopTimer).clicked() {
+                app.stop_timer();
+            }
+        }
     }
 }
 

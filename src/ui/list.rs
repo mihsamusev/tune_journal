@@ -24,7 +24,7 @@ pub fn show(ui: &mut egui::Ui, app: &mut App, view: &ListView) {
                 .fill(palette::WINDOW)
                 .inner_margin(Margin::same(6)),
         )
-        .show(ui, |ui| footer(ui, view));
+        .show(ui, |ui| footer(ui, app, view));
     Panel::right("detail")
         .resizable(true)
         .default_size(340.0)
@@ -52,6 +52,29 @@ fn toolbar(ui: &mut egui::Ui, app: &mut App, view: &ListView) {
         for tab in &view.tabs {
             if ui.selectable_label(tab.active, &tab.label).clicked() {
                 app.show_category(tab.category);
+            }
+        }
+        if let Some(timer) = &view.timer {
+            // The timer, wherever you are in the list: its project, total time and controls.
+            ui.separator();
+            let pause_or_resume = if timer.running {
+                icons::Icon::PauseTimer
+            } else {
+                icons::Icon::ResumeTimer
+            };
+            if icons::button(ui, pause_or_resume).clicked() {
+                app.pause_or_resume_timer();
+            }
+            let mut name = RichText::new(&timer.project_name);
+            let mut time = RichText::new(&timer.time).color(palette::TEXT_DIM);
+            if timer.running {
+                name = name.color(palette::PLAYING);
+                time = time.color(palette::PLAYING);
+            }
+            ui.label(name);
+            ui.label(time);
+            if icons::button(ui, icons::Icon::StopTimer).clicked() {
+                app.stop_timer();
             }
         }
         if let Some(player) = &view.player {
@@ -104,9 +127,17 @@ fn live_status(ui: &mut egui::Ui, live: &LiveView) {
     label.union(dot).on_hover_text(&live.hint);
 }
 
-fn footer(ui: &mut egui::Ui, view: &ListView) {
+fn footer(ui: &mut egui::Ui, app: &mut App, view: &ListView) {
     for problem in &view.problems {
         ui.label(RichText::new(problem).color(palette::ERROR));
+    }
+    for (index, notice) in view.notices.iter().enumerate() {
+        ui.horizontal(|ui| {
+            if ui.small_button("OK").clicked() {
+                app.dismiss_notice(index);
+            }
+            ui.add(Label::new(RichText::new(notice).color(palette::ACCENT)).wrap());
+        });
     }
     ui.label(RichText::new(&view.footer).color(palette::TEXT_DIM));
 }

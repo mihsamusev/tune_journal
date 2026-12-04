@@ -3,11 +3,14 @@
 
 mod live;
 mod notes;
+mod notices;
 mod player;
 mod relocate;
+mod timer;
 mod view;
 
 pub use live::LIVE_POLL;
+pub use timer::{TimerControls, TimerView};
 pub use view::{
     BounceView, DetailView, ListView, LiveNote, LiveView, NoteView, NoteViewProblem, PlayerView,
     RenameView, RowView, SaveStatus, SetView, TabView,
@@ -29,6 +32,7 @@ use crate::store::notes::NoteStore;
 use crate::vault::{FolderMover, ProjectScanner};
 
 use notes::OpenNote;
+use notices::Notice;
 use player::Track;
 use relocate::Renaming;
 
@@ -40,7 +44,7 @@ pub struct Adapters {
     pub store: Box<dyn JournalStore>,
     /// Reads and writes project notes.
     pub notes: Box<dyn NoteStore>,
-    /// Tells the time, for pausing between note saves.
+    /// Tells the time: note-save pauses, the timer and its heartbeat, the Live poll.
     pub clock: Box<dyn Clock>,
     /// Opens project folders in the file manager.
     pub launcher: Box<dyn Launcher>,
@@ -82,6 +86,8 @@ pub struct App {
     lost_notes: Vec<String>,
     /// The in-memory journal has changes a save has not yet written.
     unsaved: bool,
+    /// The banner line of the last failed journal save, removed when a save succeeds.
+    save_failure: Option<String>,
     /// The bounce in the player; it stays when another project is selected.
     track: Option<Track>,
     /// Live, as of the last check.
@@ -90,6 +96,8 @@ pub struct App {
     live_checked: Option<jiff::Timestamp>,
     /// The selected project's name being edited, if it is.
     renaming: Option<Renaming>,
+    /// Things the user should know, kept until dismissed (rescans do not clear them).
+    notices: Vec<Notice>,
 }
 
 impl std::fmt::Debug for App {
@@ -121,13 +129,15 @@ impl App {
             live,
             mover,
         } = adapters;
-        let journal = if let Some(journal) = store.load()? {
+        let mut journal = if let Some(journal) = store.load()? {
             journal
         } else {
             let journal = import()?.unwrap_or_else(Journal::empty);
             store.save(&journal)?;
             journal
         };
+        // A timer still running means the app ended without pausing it; the first refresh saves.
+        let recovered = journal.recover_timer();
         let mut app = Self {
             layout,
             scanner,
@@ -146,11 +156,14 @@ impl App {
             note: None,
             lost_notes: Vec::new(),
             unsaved: false,
+            save_failure: None,
             track: None,
             live: crate::domain::live::LiveStatus::NotRunning,
             live_checked: None,
             renaming: None,
+            notices: recovered.map(Notice::Recovered).into_iter().collect(),
         };
+        app.unsaved = recovered.is_some();
         app.refresh();
         Ok(app)
     }
@@ -173,12 +186,7 @@ impl App {
             .iter()
             .map(|problem| error_chain(problem))
             .collect();
-        if self.unsaved {
-            match self.store.save(&self.journal) {
-                Ok(()) => self.unsaved = false,
-                Err(error) => self.problems.push(error_chain(&error)),
-            }
-        }
+        self.save_journal();
         self.projects = projects;
         self.follow_moved_track();
         let selection_gone = self
@@ -256,6 +264,12 @@ impl App {
         if let Err(error) = self.launcher.open(&path) {
             self.problems.push(error_chain(&error));
         }
+    }
+
+    /// The app is closing: the note is saved, and a running timer is paused now.
+    pub fn quit(&mut self) {
+        self.save_note_now();
+        self.pause_timer_for_quit();
     }
 
     /// Selects the project in folder `path` for the detail pane and opens its note. The current note

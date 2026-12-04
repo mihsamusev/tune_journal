@@ -4,6 +4,7 @@
 use std::path::PathBuf;
 
 use super::category::{Category, Layout};
+use super::journal::Timer;
 use super::live::{LiveStatus, OpenInLive, open_in_live};
 use super::project::{Project, ProjectIssue};
 
@@ -15,14 +16,19 @@ const PROJECT_SUFFIX: &str = " Project";
 pub enum Refusal {
     /// Another folder has the same ID; which one would the journal follow?
     Copied(ProjectIssue),
+    /// Its timer is running or paused: it is being worked on.
+    TimerActive,
     /// Live has (or may have) one of its sets open, and would save it into the old folder.
     OpenInLive(OpenInLive),
 }
 
-/// Whether `project` may be moved or renamed while Live is `live`.
-pub fn refusal(project: &Project, live: &LiveStatus) -> Option<Refusal> {
+/// Whether `project` may be moved or renamed while Live is `live` and the timer is `timer`.
+pub fn refusal(project: &Project, live: &LiveStatus, timer: Option<&Timer>) -> Option<Refusal> {
     if let Some(issue) = &project.issue {
         return Some(Refusal::Copied(issue.clone()));
+    }
+    if timer.is_some_and(|timer| timer.project() == project.id) {
+        return Some(Refusal::TimerActive);
     }
     open_in_live(project, live).map(Refusal::OpenInLive)
 }
@@ -227,7 +233,39 @@ mod tests {
             ),
         ];
         for (project, live, expected) in cases {
-            assert_eq!(refusal(project, &live), expected, "{live:?}");
+            assert_eq!(refusal(project, &live, None), expected, "{live:?}");
+        }
+    }
+
+    #[test]
+    fn a_project_whose_timer_runs_or_is_paused_is_not_moved() {
+        let project = project("/vault/__done/a Project", Category::Done);
+        let running = Timer::Running {
+            project: project.id,
+            since: jiff::Timestamp::UNIX_EPOCH,
+            heartbeat: jiff::Timestamp::UNIX_EPOCH,
+        };
+        let cases = [
+            (running, Some(Refusal::TimerActive)),
+            (
+                Timer::Paused {
+                    project: project.id,
+                },
+                Some(Refusal::TimerActive),
+            ),
+            (
+                Timer::Paused {
+                    project: ProjectId::random(),
+                },
+                None,
+            ),
+        ];
+        for (timer, expected) in cases {
+            assert_eq!(
+                refusal(&project, &LiveStatus::NotRunning, Some(&timer)),
+                expected,
+                "{timer:?}"
+            );
         }
     }
 }
