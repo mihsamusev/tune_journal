@@ -251,6 +251,9 @@ mod tests {
         // One second of 8 kHz mono is left.
         let decoder = open(&wav(dir.path(), 3), Duration::from_secs(2)).unwrap();
         assert_eq!(decoder.count(), 8_000);
+        // Its very end, where holding → stops: nothing left, but not an error.
+        let decoder = open(&wav(dir.path(), 3), Duration::from_secs(3)).unwrap();
+        assert_eq!(decoder.count(), 0);
         for name in ["silence v1.mp3", "silence no header v1.mp3"] {
             let path = mp3(name);
             let length = open(&path, Duration::ZERO)

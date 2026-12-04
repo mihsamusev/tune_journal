@@ -1,22 +1,48 @@
-//! What the keyboard shortcuts do (design 5.4): Space plays, the arrow keys move the selection.
+//! What the keyboard shortcuts do (design 5.4): Space plays, ↑↓ move the selection, ←→ seek.
 //! ⌘E is [`App::switch_note_mode`]. Which keys reach these is the window's business.
+
+use std::time::Duration;
 
 use super::App;
 
 impl App {
-    /// Space: pauses or resumes the bounce in the player. With nothing in it, plays the selected
-    /// project's latest bounce, so choosing a project and pressing Space is enough.
-    pub fn play_or_pause_player_or_latest(&mut self) {
-        if self.track.is_some() {
-            self.play_or_pause();
-            return;
-        }
-        let latest = self
-            .selected_project()
+    /// Space: plays the selected row's song. Pauses or resumes the bounce in the player when it is
+    /// the selected project's (whichever bounce), otherwise starts the selected project's latest
+    /// bounce, so walking the list with the arrows and pressing Space switches songs. With no row
+    /// selected, or one without bounces, it pauses or resumes the player.
+    pub fn play_or_pause_selected(&mut self) {
+        let selected = self.selected_project();
+        let in_player = selected.is_some_and(|project| {
+            self.track
+                .as_ref()
+                .is_some_and(|track| track.project == project.path)
+        });
+        let latest = selected
             .and_then(|project| project.latest_bounce())
             .map(|bounce| bounce.file_name.clone());
-        if let Some(file_name) = latest {
-            self.play_or_pause_bounce(&file_name);
+        match latest {
+            Some(file_name) if !in_player => self.play_or_pause_bounce(&file_name),
+            _ => self.play_or_pause(),
+        }
+    }
+
+    /// ← and →: moves the bounce in the player back or forward by `step`, within its start and end;
+    /// it keeps playing, or stays paused.
+    pub fn seek_back(&mut self, step: Duration) {
+        if let Some(track) = &self.track {
+            let to = self.track_position(track).saturating_sub(step);
+            self.seek(to);
+        }
+    }
+
+    /// See [`App::seek_back`]. Past the end it stops there, as the slider does. Without a known
+    /// length there is no end to stop at, and no slider: it does nothing.
+    pub fn seek_forward(&mut self, step: Duration) {
+        if let Some(track) = &self.track
+            && track.duration.is_some()
+        {
+            let to = self.track_position(track) + step;
+            self.seek(to);
         }
     }
 
@@ -58,6 +84,7 @@ enum Step {
 #[cfg(test)]
 mod tests {
     use std::path::PathBuf;
+    use std::time::Duration;
 
     use jiff::tz::TimeZone;
 
@@ -71,7 +98,8 @@ mod tests {
     const B: &str = "/vault/__in_progress/b Project";
     const C: &str = "/vault/__done/c Project";
 
-    /// Three projects, listed a, b, c by name; b has two bounces.
+    /// Three projects, listed a, b, c by name; a has no bounce, b two, c one. Every bounce is
+    /// 220 s long.
     fn app() -> (App, FakePlayer) {
         let scanner = FakeScanner::default();
         scanner.0.borrow_mut().extend([
@@ -81,9 +109,10 @@ mod tests {
                 &[],
                 &["b v1.mp3", "b v2.mp3"],
             ),
-            found(3, "c Project", Category::Done, 0),
+            with_files(found(3, "c Project", Category::Done, 0), &[], &["c v1.mp3"]),
         ]);
         let player = FakePlayer::default();
+        player.duration.set(Some(secs(220)));
         let adapters = Adapters {
             player: Box::new(player.clone()),
             ..adapters(scanner, FakeStore::default())
@@ -91,15 +120,6 @@ mod tests {
         let mut app = App::start(layout(), adapters, || Ok(Some(Journal::empty()))).unwrap();
         app.sort_by(SortColumn::Name);
         (app, player)
-    }
-
-    fn played(player: &FakePlayer) -> Vec<PathBuf> {
-        player
-            .plays
-            .borrow()
-            .iter()
-            .map(|(file, _)| file.clone())
-            .collect()
     }
 
     fn selected(app: &App) -> Option<PathBuf> {
@@ -158,22 +178,143 @@ mod tests {
         assert_eq!(selected(&app), Some(B.into()));
     }
 
+    fn secs(n: u64) -> Duration {
+        Duration::from_secs(n)
+    }
+
+    /// Each play: the file name and where it started.
+    fn plays(player: &FakePlayer) -> Vec<(String, u64)> {
+        player
+            .plays
+            .borrow()
+            .iter()
+            .map(|(file, from)| {
+                let name = file.file_name().unwrap().to_string_lossy().into_owned();
+                (name, from.as_secs())
+            })
+            .collect()
+    }
+
     #[test]
-    fn space_plays_the_latest_bounce_then_pauses_and_resumes_it() {
+    fn space_with_nothing_selected_has_nothing_to_play() {
         let (mut app, player) = app();
-        app.play_or_pause_player_or_latest();
-        assert_eq!(played(&player), Vec::<PathBuf>::new(), "nothing selected");
+        app.play_or_pause_selected();
+        assert_eq!(plays(&player), []);
+    }
+
+    #[test]
+    fn space_plays_the_selected_rows_latest_bounce_and_pauses_it() {
+        let (mut app, player) = app();
         app.select(B.into());
-        app.play_or_pause_player_or_latest();
-        assert_eq!(played(&player), [PathBuf::from(B).join("b v2.mp3")]);
-        assert!(app.is_playing());
-        app.play_or_pause_player_or_latest();
+        app.play_or_pause_selected();
+        player.position.set(secs(30));
+        app.play_or_pause_selected();
         assert!(!app.is_playing());
-        app.select(A.into());
-        app.play_or_pause_player_or_latest();
-        assert!(
-            app.is_playing(),
-            "the bounce in the player, whatever is selected"
+        app.play_or_pause_selected();
+        assert_eq!(
+            plays(&player),
+            [("b v2.mp3".into(), 0), ("b v2.mp3".into(), 30)]
         );
+    }
+
+    #[test]
+    fn space_on_another_row_switches_to_its_latest_bounce() {
+        let (mut app, player) = app();
+        app.select(B.into());
+        app.play_or_pause_selected();
+        app.select(C.into());
+        app.play_or_pause_selected();
+        assert!(app.is_playing());
+        assert_eq!(plays(&player).last(), Some(&("c v1.mp3".into(), 0)));
+    }
+
+    #[test]
+    fn space_on_a_row_without_bounces_pauses_the_player() {
+        let (mut app, _) = app();
+        app.select(B.into());
+        app.play_or_pause_selected();
+        app.select(A.into());
+        app.play_or_pause_selected();
+        assert!(!app.is_playing());
+    }
+
+    #[test]
+    fn space_keeps_an_older_bounce_of_the_selected_project() {
+        let (mut app, player) = app();
+        app.select(B.into());
+        app.play_or_pause_bounce("b v1.mp3");
+        app.play_or_pause_selected();
+        assert!(!app.is_playing(), "paused, not switched to v2");
+        assert_eq!(plays(&player), [("b v1.mp3".into(), 0)]);
+    }
+
+    #[test]
+    fn left_and_right_seek_while_playing_and_stop_at_the_start() {
+        let (mut app, player) = app();
+        app.select(B.into());
+        app.play_or_pause_selected();
+        player.position.set(secs(12));
+        app.seek_forward(secs(5));
+        app.seek_back(secs(5));
+        app.seek_back(secs(5));
+        app.seek_back(secs(5));
+        let starts: Vec<u64> = plays(&player).into_iter().map(|(_, from)| from).collect();
+        assert_eq!(starts, [0, 17, 12, 7, 2]);
+        app.seek_back(secs(5));
+        assert_eq!(plays(&player).last().map(|(_, from)| *from), Some(0));
+        assert!(app.is_playing());
+    }
+
+    #[test]
+    fn seeking_a_paused_bounce_keeps_it_paused_and_stops_at_the_end() {
+        let (mut app, player) = app();
+        app.select(B.into());
+        app.play_or_pause_selected();
+        player.position.set(secs(212));
+        app.play_or_pause_selected();
+        app.seek_forward(secs(5));
+        app.seek_forward(secs(5));
+        assert!(!app.is_playing());
+        assert_eq!(plays(&player).len(), 1, "nothing played while paused");
+        app.play_or_pause_selected();
+        assert_eq!(plays(&player).last(), Some(&("b v2.mp3".into(), 220)));
+    }
+
+    /// Regression: with no known length there is no end to stop at, so → ran on past it (and a
+    /// playing bounce failed to seek there, with a banner each time).
+    #[test]
+    fn right_does_nothing_when_the_length_is_unknown() {
+        let (mut app, player) = app();
+        player.duration.set(None);
+        app.select(B.into());
+        app.play_or_pause_selected();
+        player.position.set(secs(30));
+        app.play_or_pause_selected();
+        for _ in 0..100 {
+            app.seek_forward(secs(5));
+        }
+        let position = app
+            .view(&TimeZone::UTC)
+            .player
+            .map(|player| player.position);
+        assert_eq!(position, Some(secs(30)));
+        app.seek_back(secs(5));
+        let position = app
+            .view(&TimeZone::UTC)
+            .player
+            .map(|player| player.position);
+        assert_eq!(
+            position,
+            Some(secs(25)),
+            "← still works: the start is known"
+        );
+    }
+
+    #[test]
+    fn seeking_with_nothing_in_the_player_does_nothing() {
+        let (mut app, player) = app();
+        app.select(B.into());
+        app.seek_forward(secs(5));
+        assert_eq!(plays(&player), []);
     }
 }
