@@ -191,8 +191,24 @@ One window (egui/eframe). Left: the project list. Right: details of the selected
   sample references inside the folder are relative, so Live still finds them. (Live's Open Recent
   loses it; sets are opened from here.) A name that cannot be used (empty, only spaces, `/`, `.`,
   `..`) or is taken shows in red under the field, and editing goes on.
-- **Notes.** A plain-text multi-line editor (Markdown rendering comes later, see 11). Saved after typing stops for 1 s, when the selection changes, and on
-  quit.
+- **Notes.** Shown rendered, like a notes app (Google Keep, iOS Notes) rather than a full Markdown
+  viewer: the text is read line by line, a new line is a new line. Rendered are headings (`#` to
+  `###`, semibold), bullets and numbered items (nested by indent), checkboxes `- [ ]` / `- [x]`
+  (also with nothing after them), bold, italic, struck, inline code, links (`[text](url)`, `<url>`
+  and bare `http(s)://` addresses, opened in the browser) and rules. Anything else (quotes, tables,
+  images, fenced code) shows as written, so nothing typed disappears.
+  - **Preview** is the default for a note with text; an empty note opens in the editor. An
+    **Edit/Preview** button switches; the choice holds while the project stays selected (a rescan
+    keeps it), and a newly selected project opens by the same rule.
+  - **Ticking** a checkbox in preview (the box or its text) changes only the character between
+    its brackets and is saved like typing. Ticked items show dimmed and struck through.
+  - **In the editor, Enter in a list item** starts the next one: the same bullet and indent, the
+    next number, a fresh `[ ]` after a checkbox item. Enter on an item with nothing after its marker
+    removes the marker and ends the list. Anywhere else Enter is a plain new line.
+  - A problem that blocks saving (changed in another editor, unreadable) shows the editor, with the
+    button disabled until it is resolved.
+  - Saved after typing or ticking stops for 1 s, when the selection changes, on leaving the editor,
+    and on quit.
 - **Errors** (move refused, file vanished, duplicate ID) appear as a dismissible banner that names the
   path. They never panic and never close the app.
 
@@ -249,7 +265,8 @@ the colours are constants in the app, and the font is an open font bundled with 
 - **Font.** Live's Ableton Sans is proprietary, so the app bundles **Inter** (SIL OFL 1.1), a
   grotesque built for small UI text and the closest open match. The TTFs and the licence go in
   `assets/fonts/` and are embedded with `include_bytes!`. Swapping to another open font later
-  touches only that folder and one function.
+  touches only that folder and one function. Regular for everything, SemiBold (same release, 4.1)
+  for headings and bold text in notes, since egui cannot embolden a font.
 
 ## 6. Data
 
@@ -465,6 +482,7 @@ live. `ui/` stays thin, with a few `egui_kittest` snapshot tests of the list and
 | `dirs` | Application Support path |
 | `open` | launch files with the default app |
 | `rfd` | the macOS folder and file dialogs of the settings window (4.1) |
+| `pulldown-cmark` (no default features) | inline Markdown (bold, italic, links) in the note preview (5) |
 | `rodio` (features `playback`, `mp3`, `wav`: symphonia decoders) | in-app playback and seeking; on Linux it needs ALSA (`libasound2-dev` in CI) |
 | dev: `tempfile`, `proptest`, `insta`, `egui_kittest` | tests (X3, X5, X6) |
 
@@ -517,8 +535,6 @@ live. `ui/` stays thin, with a few `egui_kittest` snapshot tests of the list and
 ## 11. After the MVP
 
 - Player: output-device choice, waveform, A/B between bounce versions.
-- Notes rendered as Markdown (e.g. `egui_commonmark`), with an edit/preview toggle. Notes are already
-  stored as `.md`, so this needs no data change.
 - Categories with behaviour: a release checklist per project (mastered, artwork, metadata, uploaded),
   with readiness shown in the list.
 - Time history: per-day and per-week charts, sessions per project, editing or deleting intervals.

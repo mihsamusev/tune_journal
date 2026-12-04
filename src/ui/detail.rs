@@ -2,14 +2,17 @@
 
 use std::time::Duration;
 
-use eframe::egui::{self, Align, Label, Layout, RichText, Slider, TextEdit};
+use eframe::egui::text::{CCursor, CCursorRange};
+use eframe::egui::text_edit::TextEditState;
+use eframe::egui::{self, Align, Frame, Label, Layout, Margin, RichText, Slider, TextEdit};
 
 use super::icons::{self, Icon};
-use super::palette;
+use super::{markdown, palette};
 use crate::app::{
-    App, BounceView, DetailView, ListView, NoteView, NoteViewProblem, PlayerView, RenameView,
-    TimerControls,
+    App, BounceView, DetailView, ListView, NoteBody, NoteView, NoteViewProblem, PlayerView,
+    RenameView, TimerControls,
 };
+use crate::domain::markdown::{self as domain_markdown, Block};
 
 /// The selected project: its fields, files, the player if it plays one of its bounces, and the note.
 pub fn show(ui: &mut egui::Ui, app: &mut App, view: &ListView) {
@@ -285,20 +288,31 @@ fn file_row(
     .inner
 }
 
-/// The note editor. Every change goes to the controller, which decides when to save.
+/// The note: rendered (ticking a checkbox goes to the controller) or in the editor, with the
+/// Edit/Preview button. Every change goes to the controller, which decides when to save.
 fn note(ui: &mut egui::Ui, app: &mut App, note: &NoteView) {
     let label = ui
         .horizontal(|ui| {
             let label = ui.label(RichText::new("Notes").color(palette::TEXT_DIM));
-            if let Some(status) = note.status {
-                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                let switch = match note.body {
+                    NoteBody::Preview(_) => "Edit",
+                    NoteBody::Edit => "Preview",
+                };
+                if ui
+                    .add_enabled(note.can_switch, egui::Button::new(switch).small())
+                    .clicked()
+                {
+                    app.switch_note_mode();
+                }
+                if let Some(status) = note.status {
                     ui.label(
                         RichText::new(status.label())
                             .color(palette::TEXT_DIM)
                             .small(),
                     );
-                });
-            }
+                }
+            });
             label
         })
         .inner;
@@ -315,13 +329,68 @@ fn note(ui: &mut egui::Ui, app: &mut App, note: &NoteView) {
             }
         });
     }
+    match &note.body {
+        NoteBody::Preview(blocks) => preview(ui, app, blocks),
+        NoteBody::Edit => editor(ui, app, note, label.id),
+    }
+}
+
+/// The rendered note, in a box the size of the editor so switching does not jump.
+fn preview(ui: &mut egui::Ui, app: &mut App, blocks: &[Block]) {
+    Frame::new()
+        .fill(palette::CONTROL)
+        .corner_radius(4)
+        .inner_margin(Margin::same(8))
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.set_min_height(16.0 * ui.text_style_height(&egui::TextStyle::Body));
+            if blocks.is_empty() {
+                ui.label(RichText::new("Empty note. Edit to write one.").color(palette::TEXT_DIM));
+            } else if let Some(line) = markdown::show(ui, blocks) {
+                app.toggle_task(line);
+            }
+        });
+}
+
+fn editor(ui: &mut egui::Ui, app: &mut App, note: &NoteView, label: egui::Id) {
+    let id = ui.make_persistent_id("note editor");
     let mut text = note.text.clone();
+    if note.editable() && continue_list(ui, id, &mut text) {
+        app.edit_note(text.clone());
+    }
     let editor = TextEdit::multiline(&mut text)
+        .id(id)
         .interactive(note.editable())
         .desired_width(f32::INFINITY)
         .desired_rows(16);
-    let response = ui.add(editor).labelled_by(label.id);
+    let response = ui.add(editor).labelled_by(label);
     if response.changed() {
         app.edit_note(text);
     }
+}
+
+/// Enter in a list item starts the next item (or ends the list on an empty one), as in a notes
+/// app. Takes the key from the editor and moves its cursor; returns whether `text` changed.
+fn continue_list(ui: &mut egui::Ui, id: egui::Id, text: &mut String) -> bool {
+    let enter = ui.memory(|memory| memory.has_focus(id))
+        && ui.input(|input| input.key_pressed(egui::Key::Enter) && input.modifiers.is_none());
+    if !enter {
+        return false;
+    }
+    let Some(mut state) = TextEditState::load(ui.ctx(), id) else {
+        return false;
+    };
+    let Some(range) = state.cursor.char_range().filter(CCursorRange::is_empty) else {
+        return false;
+    };
+    let Some((edited, cursor)) = domain_markdown::continue_list(text, range.primary.index.0) else {
+        return false;
+    };
+    ui.input_mut(|input| input.consume_key(egui::Modifiers::NONE, egui::Key::Enter));
+    *text = edited;
+    state
+        .cursor
+        .set_char_range(Some(CCursorRange::one(CCursor::new(cursor))));
+    state.store(ui.ctx(), id);
+    true
 }

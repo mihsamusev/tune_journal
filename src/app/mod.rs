@@ -14,8 +14,8 @@ pub use live::LIVE_POLL;
 pub use settings::{Launch, Opener, SettingsField, SettingsForm, SettingsView, Setup};
 pub use timer::{TimerControls, TimerView};
 pub use view::{
-    BounceView, DetailView, ListView, LiveNote, LiveView, NoteView, NoteViewProblem, PlayerView,
-    RenameView, RowView, SaveStatus, SetView, TabView,
+    BounceView, DetailView, ListView, LiveNote, LiveView, NoteBody, NoteView, NoteViewProblem,
+    PlayerView, RenameView, RowView, SaveStatus, SetView, TabView,
 };
 
 use std::path::PathBuf;

@@ -3,8 +3,19 @@
 
 use std::path::PathBuf;
 
-use super::{App, NoteView, NoteViewProblem, SaveStatus, error_chain};
+use super::{App, NoteBody, NoteView, NoteViewProblem, SaveStatus, error_chain};
+use crate::domain::markdown;
 use crate::domain::note::NoteDraft;
+
+/// How the note pane shows the note (design 5).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub(super) enum NoteMode {
+    /// Rendered: headings, bullets, checkboxes to tick.
+    #[default]
+    Preview,
+    /// The text editor.
+    Edit,
+}
 
 /// The note open in the detail pane.
 #[derive(Debug)]
@@ -13,6 +24,8 @@ pub(super) struct OpenNote {
     pub(super) problem: Option<NoteProblem>,
     /// A save of this note has written the file since it was selected ("Saved" is shown).
     pub(super) written: bool,
+    /// Chosen with the Edit/Preview button; a problem shows the editor whatever it is.
+    pub(super) mode: NoteMode,
 }
 
 /// Why the note cannot simply be edited and saved.
@@ -38,20 +51,44 @@ impl OpenNote {
             Some(NoteProblem::Unreadable(_) | NoteProblem::ChangedOnDisk)
         )
     }
+
+    /// The mode shown: the editor while saving is blocked, so the text and Overwrite/Reload (or the
+    /// read-only text) are in view.
+    fn shown_mode(&self) -> NoteMode {
+        if self.blocks_saving() {
+            NoteMode::Edit
+        } else {
+            self.mode
+        }
+    }
+}
+
+/// A note with text opens rendered; an empty one opens in the editor, as there is nothing to see.
+fn opening_mode(text: &str) -> NoteMode {
+    if text.trim().is_empty() {
+        NoteMode::Edit
+    } else {
+        NoteMode::Preview
+    }
 }
 
 impl App {
     pub(super) fn open_note(&mut self, folder: PathBuf) {
         self.note = Some(match self.notes.read(&folder) {
-            Ok(text) => OpenNote {
-                draft: NoteDraft::opened(folder, text),
-                problem: None,
-                written: false,
-            },
+            Ok(text) => {
+                let draft = NoteDraft::opened(folder, text);
+                OpenNote {
+                    mode: opening_mode(draft.text()),
+                    draft,
+                    problem: None,
+                    written: false,
+                }
+            }
             Err(error) => OpenNote {
                 draft: NoteDraft::opened(folder, None),
                 problem: Some(NoteProblem::Unreadable(error_chain(&error))),
                 written: false,
+                mode: NoteMode::Edit,
             },
         });
     }
@@ -79,11 +116,13 @@ impl App {
             && note.problem != Some(NoteProblem::ChangedOnDisk)
         {
             let folder = note.draft.folder().to_owned();
-            let written = note.written;
+            let (written, mode) = (note.written, note.mode);
             self.open_note(folder);
             if let Some(note) = &mut self.note {
-                // Re-reading after a rescan is not a new selection: keep showing "Saved".
+                // Re-reading after a rescan is not a new selection: keep showing "Saved", and keep
+                // the editor open if it was.
                 note.written = written;
+                note.mode = mode;
             }
         }
     }
@@ -189,10 +228,44 @@ impl App {
     }
 
     /// Resolves a change made in another editor by showing the file and dropping the typed text.
+    /// The Edit/Preview choice stays, as the project is still selected.
     pub fn reload_note(&mut self) {
         if let Some(note) = &self.note {
-            let folder = note.draft.folder().to_owned();
+            let (folder, mode) = (note.draft.folder().to_owned(), note.mode);
             self.open_note(folder);
+            if let Some(note) = &mut self.note {
+                note.mode = mode;
+            }
+        }
+    }
+
+    /// The Edit/Preview button. Leaving the editor is a natural pause: the note saves at once.
+    pub fn switch_note_mode(&mut self) {
+        let Some(note) = &mut self.note else {
+            return;
+        };
+        if note.blocks_saving() {
+            return;
+        }
+        note.mode = match note.mode {
+            NoteMode::Preview => NoteMode::Edit,
+            NoteMode::Edit => NoteMode::Preview,
+        };
+        if note.mode == NoteMode::Preview {
+            self.save_note_now();
+        }
+    }
+
+    /// Ticks or unticks the checkbox on `line` of the note shown in preview; saved like typing.
+    pub fn toggle_task(&mut self, line: usize) {
+        let Some(note) = &self.note else {
+            return;
+        };
+        if note.shown_mode() != NoteMode::Preview {
+            return;
+        }
+        if let Some(text) = markdown::toggle_task(note.draft.text(), line) {
+            self.edit_note(text);
         }
     }
 
@@ -232,251 +305,14 @@ impl App {
             text: note.draft.text().to_owned(),
             problem,
             status,
+            body: match note.shown_mode() {
+                NoteMode::Preview => NoteBody::Preview(markdown::blocks(note.draft.text())),
+                NoteMode::Edit => NoteBody::Edit,
+            },
+            can_switch: !note.blocks_saving(),
         }
     }
 }
 
 #[cfg(test)]
-mod tests {
-    use jiff::tz::TimeZone;
-
-    use super::*;
-    use crate::app::{Adapters, NoteView, NoteViewProblem, SaveStatus};
-    use crate::domain::category::Category;
-    use crate::domain::journal::Journal;
-    use crate::testing::{FakeClock, FakeNotes, FakeScanner, FakeStore, found, layout};
-
-    const A: &str = "/vault/__in_progress/a Project";
-    const B: &str = "/vault/__in_progress/b Project";
-
-    struct Fixture {
-        app: App,
-        scanner: FakeScanner,
-        notes: FakeNotes,
-        clock: FakeClock,
-    }
-
-    impl Fixture {
-        fn note(&self) -> NoteView {
-            self.app.view(&TimeZone::UTC).detail.unwrap().note
-        }
-
-        /// Types `text`, then lets `millis` pass before the next frame.
-        fn type_and_wait(&mut self, text: &str, millis: i64) {
-            self.app.edit_note(text.to_owned());
-            self.clock.advance_millis(millis);
-            self.app.tick();
-        }
-    }
-
-    /// Two projects, `a` with a note on disk; `a` selected.
-    fn fixture() -> Fixture {
-        let scanner = FakeScanner::default();
-        scanner.0.borrow_mut().extend([
-            found(1, "a Project", Category::InProgress, 0),
-            found(2, "b Project", Category::InProgress, 0),
-        ]);
-        let notes = FakeNotes::default();
-        notes.put(A, "bass too loud");
-        let clock = FakeClock::default();
-        let adapters = Adapters {
-            notes: Box::new(notes.clone()),
-            clock: Box::new(clock.clone()),
-            ..crate::testing::adapters(scanner.clone(), FakeStore::default())
-        };
-        let mut app = App::start(layout(), adapters, || Ok(Some(Journal::empty()))).unwrap();
-        app.select(A.into());
-        Fixture {
-            app,
-            scanner,
-            notes,
-            clock,
-        }
-    }
-
-    #[test]
-    fn selecting_a_project_shows_its_note() {
-        let mut f = fixture();
-        assert_eq!(f.note().text, "bass too loud");
-        f.app.select(B.into());
-        assert_eq!(f.note().text, "");
-    }
-
-    #[test]
-    fn typing_is_saved_once_it_pauses_for_a_second() {
-        let mut f = fixture();
-        f.type_and_wait("bass fixed", 900);
-        assert_eq!(f.notes.writes.get(), 0);
-        f.clock.advance_millis(100);
-        f.app.tick();
-        assert_eq!(f.notes.get(A).as_deref(), Some("bass fixed"));
-        assert!(!f.app.note_unsaved());
-    }
-
-    #[test]
-    fn switching_project_saves_without_waiting() {
-        let mut f = fixture();
-        f.app.edit_note("bass fixed".into());
-        f.app.select(B.into());
-        assert_eq!(f.notes.get(A).as_deref(), Some("bass fixed"));
-    }
-
-    #[test]
-    fn browsing_projects_creates_no_note_files() {
-        let mut f = fixture();
-        f.app.select(B.into());
-        f.app.edit_note("x".into());
-        f.app.edit_note(String::new());
-        f.app.select(A.into());
-        assert_eq!((f.notes.writes.get(), f.notes.get(B)), (0, None));
-    }
-
-    #[test]
-    fn note_changed_in_another_editor_is_not_overwritten() {
-        let mut f = fixture();
-        f.app.edit_note("mine".into());
-        f.notes.put(A, "theirs");
-        f.clock.advance_millis(1000);
-        f.app.tick();
-        assert_eq!(f.notes.get(A).as_deref(), Some("theirs"));
-        let note = f.note();
-        assert_eq!(note.text, "mine");
-        assert!(matches!(
-            note.problem,
-            Some(NoteViewProblem::ChangedOnDisk(_))
-        ));
-
-        // The typed text must not be dropped by moving on, quitting or a rescan either.
-        f.app.select(B.into());
-        f.app.refresh();
-        assert_eq!(f.note().text, "mine");
-        assert!(!f.app.can_quit());
-        f.app.reload_note();
-        assert!(f.app.can_quit());
-    }
-
-    #[test]
-    fn overwrite_saves_the_typed_text_and_reload_drops_it() {
-        let cases = [(true, "mine"), (false, "theirs")];
-        for (overwrite, expected) in cases {
-            let mut f = fixture();
-            f.app.edit_note("mine".into());
-            f.notes.put(A, "theirs");
-            f.app.save_note_now();
-            if overwrite {
-                f.app.overwrite_note();
-            } else {
-                f.app.reload_note();
-            }
-            assert_eq!(f.notes.get(A).as_deref(), Some(expected), "{overwrite}");
-            assert_eq!(f.note().text, expected, "{overwrite}");
-            assert_eq!(f.note().problem, None, "{overwrite}");
-        }
-    }
-
-    #[test]
-    fn unreadable_note_is_read_only_and_never_written() {
-        let mut f = fixture();
-        f.notes.fail_reads.set(true);
-        f.app.select(B.into());
-        f.type_and_wait("typed over it", 2000);
-        f.app.save_note_now();
-        let note = f.note();
-        assert_eq!((note.text.as_str(), note.editable()), ("", false));
-        assert_eq!(f.notes.writes.get(), 0);
-    }
-
-    #[test]
-    fn failed_save_keeps_the_text_and_retries_after_a_pause() {
-        let mut f = fixture();
-        f.notes.fail_writes.set(true);
-        f.type_and_wait("bass fixed", 1000);
-        assert_ne!(f.note().problem, None);
-        assert!(!f.app.can_quit());
-
-        f.notes.fail_writes.set(false);
-        f.app.tick();
-        assert_eq!(f.notes.writes.get(), 0, "retried on the very next frame");
-        f.clock.advance_millis(1000);
-        f.app.tick();
-        assert_eq!(f.notes.get(A).as_deref(), Some("bass fixed"));
-        assert_eq!((f.note().problem, f.app.can_quit()), (None, true));
-    }
-
-    #[test]
-    fn typed_note_follows_its_project_when_the_folder_moves() {
-        const DONE: &str = "/vault/__done/a Project";
-        let mut f = fixture();
-        f.app.edit_note("bass fixed".into());
-        f.notes.move_folder(A, DONE);
-        *f.scanner.0.borrow_mut() = vec![found(1, "a Project", Category::Done, 0)];
-        f.app.refresh();
-        f.clock.advance_millis(1000);
-        f.app.tick();
-        assert_eq!(f.notes.get(DONE).as_deref(), Some("bass fixed"));
-        assert_eq!(f.note().problem, None);
-    }
-
-    #[test]
-    fn unsaved_text_of_a_vanished_project_stays_in_a_banner() {
-        let mut f = fixture();
-        f.app.edit_note("bass fixed".into());
-        f.notes.move_folder(A, "/trash/a Project");
-        f.scanner.0.borrow_mut().clear();
-        f.app.refresh();
-        f.app.refresh();
-        let view = f.app.view(&TimeZone::UTC);
-        assert_eq!(view.detail, None);
-        let kept = view
-            .problems
-            .iter()
-            .filter(|p| p.contains("bass fixed"))
-            .count();
-        assert_eq!(kept, 1, "{:?}", view.problems);
-    }
-
-    #[test]
-    fn a_rescan_shows_edits_made_in_another_editor() {
-        let mut f = fixture();
-        f.notes.put(A, "edited in VS Code");
-        f.app.refresh();
-        assert_eq!(f.note().text, "edited in VS Code");
-    }
-
-    #[test]
-    fn failure_message_goes_once_nothing_is_left_to_save() {
-        let mut f = fixture();
-        f.notes.fail_writes.set(true);
-        f.type_and_wait("bass fixed", 1000);
-        f.app.edit_note("bass too loud".into());
-        f.app.save_note_now();
-        assert_eq!((f.note().problem, f.app.can_quit()), (None, true));
-    }
-
-    #[test]
-    fn status_shows_unsaved_while_typing_and_saved_once_written() {
-        let mut f = fixture();
-        assert_eq!(f.note().status, None, "nothing typed yet");
-        f.type_and_wait("bass fixed", 500);
-        assert_eq!(f.note().status, Some(SaveStatus::Unsaved));
-        f.clock.advance_millis(500);
-        f.app.tick();
-        assert_eq!(f.note().status, Some(SaveStatus::Saved));
-        f.app.refresh();
-        assert_eq!(
-            f.note().status,
-            Some(SaveStatus::Saved),
-            "kept across a rescan"
-        );
-        f.app.select(B.into());
-        assert_eq!(f.note().status, None, "another project");
-    }
-
-    #[test]
-    fn status_gives_way_to_a_problem_message() {
-        let mut f = fixture();
-        f.notes.fail_writes.set(true);
-        f.type_and_wait("bass fixed", 1000);
-        assert_eq!(f.note().status, None);
-    }
-}
+mod tests;
