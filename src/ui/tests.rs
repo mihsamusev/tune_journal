@@ -9,7 +9,7 @@ use egui_kittest::kittest::Queryable;
 use egui_kittest::{Harness, HarnessBuilder};
 use jiff::tz::TimeZone;
 
-use super::{list, setup, wake_after, window_events};
+use super::{main_frame, setup, wake_after, window_events};
 use crate::app::{Adapters, App, TimerView};
 use crate::domain::category::Category;
 use crate::domain::ids::Seconds;
@@ -96,13 +96,7 @@ fn harness(builder: HarnessBuilder<App>, app: App) -> Harness<'static, App> {
     let mut harness = builder
         .with_size([1100.0, 700.0])
         .with_context_setup(setup)
-        .build_ui_state(
-            |ui, app: &mut App| {
-                let view = app.view(&TimeZone::UTC);
-                list::show(ui, app, &view);
-            },
-            app,
-        );
+        .build_ui_state(|ui, app: &mut App| main_frame(ui, app, &TimeZone::UTC), app);
     harness.run();
     harness
 }
@@ -423,4 +417,5 @@ mod markdown;
 mod player;
 mod relocate;
 mod settings;
+mod shortcuts;
 mod timer;

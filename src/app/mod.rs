@@ -7,6 +7,7 @@ mod notices;
 mod player;
 mod relocate;
 mod settings;
+mod shortcuts;
 mod timer;
 mod view;
 

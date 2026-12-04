@@ -268,6 +268,22 @@ the colours are constants in the app, and the font is an open font bundled with 
   touches only that folder and one function. Regular for everything, SemiBold (same release, 4.1)
   for headings and bold text in notes, since egui cannot embolden a font.
 
+### 5.4 Keyboard shortcuts
+
+| Key | Does |
+|---|---|
+| **Space** | Pauses or resumes the bounce in the player; with nothing in it, plays the selected project's latest bounce. |
+| **↑ / ↓** | Selects the previous or next row of the list as shown (sorted, filtered), scrolling it into view. With nothing selected, ↓ picks the first row and ↑ the last; the ends are not passed. |
+| **⌘E** | Switches the selected note between Preview and Edit (5), also while typing in it. |
+| **Esc** | Leaves a text field (filter, note, name), so the keys above work again. |
+
+- While a text field has the cursor, Space and the arrows type and move the cursor in it; ⌘E types
+  nothing, so it always works. The settings dialog keeps all keys while it is open.
+- The keys are taken before any widget sees them, so a focused button does not also react to Space,
+  and the arrows do not also move the keyboard focus ring.
+- Holding Space or ⌘E acts once (the key's repeats are ignored); holding an arrow keeps moving.
+- They are listed in faint text on the right of the footer, as Live lists them in its status bar.
+
 ## 6. Data
 
 ### 6.0 What is written where

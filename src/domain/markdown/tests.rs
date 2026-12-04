@@ -212,6 +212,7 @@ fn enter_continues_a_list_like_a_notes_app() {
         ("- one\n- [ ] |", Some("- one\n|")),
         ("- one\n- |\n- three", Some("- one\n|\n- three")),
         ("- [ ]|", Some("|")),
+        ("\n- | \n", Some("\n|\n")),
         ("plain text|", None),
         ("- - -|", None),
         ("# heading|", None),
@@ -254,7 +255,9 @@ proptest! {
             let typed: String = note.chars().take(cursor).collect();
             let rest: String = note.chars().skip(cursor).collect();
             prop_assert!(at <= edited.chars().count());
-            prop_assert!(edited.ends_with(&rest), "{edited:?} ends with {rest:?}");
+            // Ending an empty item drops it with any spaces left on its line; nothing else goes.
+            let kept = rest.trim_start_matches([' ', '\t']);
+            prop_assert!(edited.ends_with(kept), "{edited:?} ends with {kept:?}");
             let kept_before = edited.chars().take(at).collect::<String>();
             prop_assert!(kept_before.starts_with(typed.rsplit_once('\n').map_or("", |(head, _)| head)));
         }
