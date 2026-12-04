@@ -5,11 +5,12 @@ use std::path::{Path, PathBuf};
 use jiff::tz::TimeZone;
 
 use crate::ableton::SystemLiveProbe;
-use crate::app::{Adapters, App, StartError};
+use crate::app::{Adapters, App, Launch, StartError};
 use crate::audio::RodioPlayer;
 use crate::clock::SystemClock;
 use crate::desktop::SystemLauncher;
-use crate::store::config_file::{ConfigError, load_or_create};
+use crate::store::config::Config;
+use crate::store::config_file::FsConfigStore;
 use crate::store::instance_lock::{InstanceLock, LockError};
 use crate::store::journal_file::JsonJournalStore;
 use crate::store::legacy::read_legacy;
@@ -76,11 +77,22 @@ pub fn parse_args(mut args: impl Iterator<Item = String>) -> Result<Option<PathB
     }
 }
 
-/// Loads the config, the journal (importing `ableton-timer` data on first run) and scans the vault.
+/// Takes the lock and reads the config. A usable config opens the app straight away; otherwise
+/// (first run, or a config that cannot be used) the settings form comes first and [`open`] runs
+/// when it is saved.
 pub fn start(paths: &AppPaths) -> Result<Started, StartupError> {
     // First, so a second copy reads and writes nothing.
     let lock = InstanceLock::acquire(&paths.lock)?;
-    let config = load_or_create(&paths.config, &paths.home)?;
+    let launch = Launch::from_config(Box::new(config_store(paths)), |config| open(paths, config))?;
+    Ok(Started { launch, lock })
+}
+
+fn config_store(paths: &AppPaths) -> FsConfigStore {
+    FsConfigStore::new(paths.config.clone(), paths.home.clone())
+}
+
+/// Loads the journal (importing `ableton-timer` data on first run) and scans the vault of `config`.
+pub fn open(paths: &AppPaths, config: Config) -> Result<App, StartupError> {
     let legacy_store = config.legacy_store;
     let adapters = Adapters {
         scanner: Box::new(FsScanner),
@@ -91,18 +103,20 @@ pub fn start(paths: &AppPaths) -> Result<Started, StartupError> {
         player: Box::new(RodioPlayer::default()),
         live: Box::new(SystemLiveProbe::new(&paths.home, TimeZone::system())),
         mover: Box::new(FsMover),
+        config: Box::new(config_store(paths)),
     };
     let app = App::start(config.layout, adapters, || {
         legacy_store.as_deref().map_or(Ok(None), read_legacy)
     })?;
-    Ok(Started { app, lock })
+    Ok(app)
 }
 
-/// A started app and the lock that keeps a second copy out: hold both while the app runs.
+/// What the window starts on and the lock that keeps a second copy out: hold both while the app
+/// runs.
 #[derive(Debug)]
 pub struct Started {
-    /// The app.
-    pub app: App,
+    /// The app, or the settings form first.
+    pub launch: Launch,
     /// Released when dropped, or when the process ends.
     pub lock: InstanceLock,
 }
@@ -127,9 +141,6 @@ pub enum StartupError {
     /// Another copy runs on this journal, or the lock cannot be taken.
     #[error(transparent)]
     Lock(#[from] LockError),
-    /// The config is missing pieces or unreadable.
-    #[error(transparent)]
-    Config(#[from] ConfigError),
     /// The journal or the import failed.
     #[error(transparent)]
     Start(#[from] StartError),

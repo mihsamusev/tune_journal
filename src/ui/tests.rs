@@ -421,4 +421,5 @@ mod images;
 mod live;
 mod player;
 mod relocate;
+mod settings;
 mod timer;
