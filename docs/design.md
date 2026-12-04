@@ -334,9 +334,26 @@ A project counts as open in Ableton when Live is running and either:
    another way).
 
 If Live is not running, nothing is open. If the log cannot be read, the move is refused with that
-reason rather than allowed. The check runs when you press Move, not on every frame. It is an adapter
-(`AbletonProbe` trait: `running_since()`, `last_loaded_set()`), and the decision is a pure function
-tested with fixtures. Process lookup uses `sysinfo`.
+reason rather than allowed.
+
+How it is read, with no dependency: Live runs when `pgrep -x Live` finds a process (Live's executable
+is `Live`). Since when comes from the log itself: every launch writes `info: Started: Live <version>`,
+in local time, and only loads after the last such line count. The newest `Live <version>/Log.txt`
+under `~/Library/Preferences/Ableton/` (by modification time) is read; it grows to a few megabytes,
+so each check reads only the whole lines added since the last (from the start again if the file was
+replaced). A newer log that cannot be read makes the status unknown rather than falling back to an
+older one. The `LiveProbe` trait (`status() -> LiveStatus`: not running,
+running with what the log says, or unknown with the reason) is the adapter (`ableton.rs`); reading
+the log and the open-or-not decision are pure functions (`domain::live`) tested with fixtures,
+including a project whose folder and set names start with a space.
+
+Live is checked at every refresh (start, window to the front, Refresh) and every 5 s, also while the
+window sits idle (it schedules its own redraw for that). While it runs,
+the header's top right corner shows a green dot and "Live · <project>" (the project of the set it
+loaded last, or the set's name if it is outside the vault); hovering gives since when and the set's
+full path. A dimmed dot means Live may run but its state is unknown. The selected project shows
+"Open in Live" next to its category, with the reason on hover. A move or rename checks again when
+pressed, not from the last poll.
 
 ## 8. Architecture
 
@@ -360,7 +377,7 @@ src/
   vault/           filesystem adapter: VaultScanner trait, scan, markers, move
   launch.rs        Launcher trait + `open` adapter
   audio.rs         AudioPlayer trait + rodio adapter
-  ableton.rs       AbletonProbe trait + Log.txt / process adapter; is-open decision
+  ableton.rs       LiveProbe trait + adapter (pgrep, newest Log.txt); domain/live.rs decides
   clock.rs         Clock trait + system clock adapter
   app/             controller: holds state, turns UI commands into domain calls and adapter
                    calls, builds a view model. No egui types.
@@ -383,7 +400,6 @@ live. `ui/` stays thin, with a few `egui_kittest` snapshot tests of the list and
 | `dirs` | Application Support path |
 | `open` | launch files with the default app |
 | `rodio` (features `playback`, `mp3`, `wav`: symphonia decoders) | in-app playback and seeking; on Linux it needs ALSA (`libasound2-dev` in CI) |
-| `sysinfo` | is Live running, and since when |
 | dev: `tempfile`, `proptest`, `insta`, `egui_kittest` | tests (X3, X5, X6) |
 
 **Licence note.** symphonia (rodio's decoder) is MPL-2.0, allowed in `deny.toml` since PR #3.

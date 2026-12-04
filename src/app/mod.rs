@@ -1,17 +1,20 @@
 //! The controller: owns the state, turns user actions into domain and adapter calls, and builds the
 //! view model the UI draws. No egui types here, so behaviour is tested without a window.
 
+mod live;
 mod notes;
 mod player;
 mod view;
 
+pub use live::LIVE_POLL;
 pub use view::{
-    BounceView, DetailView, ListView, NoteView, NoteViewProblem, PlayerView, RowView, SaveStatus,
-    SetView, TabView,
+    BounceView, DetailView, ListView, LiveNote, LiveView, NoteView, NoteViewProblem, PlayerView,
+    RowView, SaveStatus, SetView, TabView,
 };
 
 use std::path::PathBuf;
 
+use crate::ableton::LiveProbe;
 use crate::audio::AudioPlayer;
 use crate::clock::Clock;
 use crate::desktop::Launcher;
@@ -41,6 +44,8 @@ pub struct Adapters {
     pub launcher: Box<dyn Launcher>,
     /// Plays bounces.
     pub player: Box<dyn AudioPlayer>,
+    /// Tells whether Ableton Live runs and what it has loaded.
+    pub live: Box<dyn LiveProbe>,
 }
 
 impl std::fmt::Debug for Adapters {
@@ -58,6 +63,7 @@ pub struct App {
     clock: Box<dyn Clock>,
     launcher: Box<dyn Launcher>,
     player: Box<dyn AudioPlayer>,
+    live_probe: Box<dyn LiveProbe>,
     journal: Journal,
     projects: Vec<Project>,
     problems: Vec<String>,
@@ -73,6 +79,10 @@ pub struct App {
     unsaved: bool,
     /// The bounce in the player; it stays when another project is selected.
     track: Option<Track>,
+    /// Live, as of the last check.
+    live: crate::domain::live::LiveStatus,
+    /// When Live was last checked; `None` before the first check.
+    live_checked: Option<jiff::Timestamp>,
 }
 
 impl std::fmt::Debug for App {
@@ -101,6 +111,7 @@ impl App {
             clock,
             launcher,
             player,
+            live,
         } = adapters;
         let journal = if let Some(journal) = store.load()? {
             journal
@@ -117,6 +128,7 @@ impl App {
             clock,
             launcher,
             player,
+            live_probe: live,
             journal,
             projects: Vec::new(),
             problems: Vec::new(),
@@ -126,6 +138,8 @@ impl App {
             lost_notes: Vec::new(),
             unsaved: false,
             track: None,
+            live: crate::domain::live::LiveStatus::NotRunning,
+            live_checked: None,
         };
         app.refresh();
         Ok(app)
@@ -136,6 +150,7 @@ impl App {
     /// project if the folder moved.
     pub fn refresh(&mut self) {
         self.save_note_now();
+        self.check_live();
         let selected_id = self.selected_project().map(|project| project.id);
         let scan = self.scanner.scan(&self.layout);
         let projects = assemble(scan.projects, &self.journal);

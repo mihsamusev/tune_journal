@@ -15,7 +15,19 @@ pub fn show(ui: &mut egui::Ui, app: &mut App, view: &ListView) {
         return;
     };
     ui.heading(&detail.name);
-    ui.label(RichText::new(detail.category).color(palette::ACCENT));
+    ui.horizontal(|ui| {
+        ui.label(RichText::new(detail.category).color(palette::ACCENT));
+        if let Some(note) = &detail.open_in_live {
+            let colour = if note.sure() {
+                palette::PLAYING
+            } else {
+                palette::TEXT_DIM
+            };
+            ui.label(RichText::new("·").color(palette::TEXT_DIM));
+            ui.label(RichText::new(note.label()).color(colour))
+                .on_hover_text(&note.reason);
+        }
+    });
     ui.add_space(8.0);
     egui::Grid::new("detail_fields")
         .num_columns(2)

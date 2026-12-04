@@ -9,7 +9,7 @@ use egui_kittest::kittest::Queryable;
 use egui_kittest::{Harness, HarnessBuilder};
 use jiff::tz::TimeZone;
 
-use super::{list, setup, window_events};
+use super::{list, setup, wake_after, window_events};
 use crate::app::{Adapters, App};
 use crate::domain::category::Category;
 use crate::domain::ids::Seconds;
@@ -421,4 +421,5 @@ fn closing_saves_the_note_or_is_cancelled_while_it_cannot_be_saved() {
 #[cfg(target_os = "macos")]
 mod images;
 
+mod live;
 mod player;

@@ -9,6 +9,7 @@ use jiff::tz::TimeZone;
 use super::App;
 use crate::domain::category::Category;
 use crate::domain::listing::{SortColumn, SortDirection, Summary};
+use crate::domain::live::{LiveStatus, OpenInLive};
 use crate::domain::project::{Project, ProjectIssue};
 
 /// Shown where a project has no date, or no bounce.
@@ -31,6 +32,44 @@ pub struct ListView {
     pub detail: Option<DetailView>,
     /// The bounce in the player, if any; shown in the header wherever you are.
     pub player: Option<PlayerView>,
+    /// Ableton Live, while it runs; shown in the header's top right corner.
+    pub live: Option<LiveView>,
+}
+
+/// Live in the header: a dot, "Live" and what it has loaded.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LiveView {
+    /// "Live", then the project (or set) it has loaded, e.g. "Live · orc clouds".
+    pub label: String,
+    /// On hover: since when it runs and the loaded set's full path, or why that is unknown.
+    pub hint: String,
+    /// False when Live may run but what it has is unknown (the dot is then dimmed).
+    pub known: bool,
+}
+
+/// The selected project is (or may be) open in Live.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LiveNote {
+    /// Why it counts as open.
+    pub kind: OpenInLive,
+    /// On hover: why, in words.
+    pub reason: String,
+}
+
+impl LiveNote {
+    /// "Open in Live", or "Maybe open in Live" when what Live has is unknown.
+    pub fn label(&self) -> &'static str {
+        if self.sure() {
+            "Open in Live"
+        } else {
+            "Maybe open in Live"
+        }
+    }
+
+    /// It is open (or was saved since Live started), not merely possibly open.
+    pub fn sure(&self) -> bool {
+        self.kind != OpenInLive::Unknown
+    }
 }
 
 /// The player: the header line, and the bar under the bounces of the project it belongs to.
@@ -107,6 +146,8 @@ pub struct DetailView {
     pub bounces: Vec<BounceView>,
     /// The project's note.
     pub note: NoteView,
+    /// Whether it is open in Live, and why.
+    pub open_in_live: Option<LiveNote>,
 }
 
 /// A set in the detail pane.
@@ -235,7 +276,66 @@ impl App {
                 .and_then(|path| self.projects.iter().find(|project| &project.path == path))
                 .map(|project| self.detail(project, time_zone)),
             player: self.player_view(),
+            live: self.live_view(time_zone),
         }
+    }
+
+    fn live_view(&self, time_zone: &TimeZone) -> Option<LiveView> {
+        match self.live() {
+            LiveStatus::NotRunning => None,
+            LiveStatus::Unknown(reason) => Some(LiveView {
+                label: "Live".to_owned(),
+                hint: reason.clone(),
+                known: false,
+            }),
+            LiveStatus::Running(log) => {
+                let since = log.started.map_or_else(String::new, |started| {
+                    format!(" since {}", format_date(Some(started), time_zone))
+                });
+                let (label, loaded) = match (&log.loaded_set, self.project_loaded_in_live()) {
+                    (Some(set), Some(project)) => (
+                        format!("Live · {}", project.name),
+                        format!("Loaded: {}", set.display()),
+                    ),
+                    (Some(set), None) => (
+                        format!(
+                            "Live · {}",
+                            set.file_stem().unwrap_or_default().to_string_lossy()
+                        ),
+                        format!("Loaded: {}", set.display()),
+                    ),
+                    (None, _) => (
+                        "Live".to_owned(),
+                        "No set loaded since it started.".to_owned(),
+                    ),
+                };
+                Some(LiveView {
+                    label,
+                    hint: format!("Ableton Live is running{since}.\n{loaded}"),
+                    known: true,
+                })
+            }
+        }
+    }
+
+    fn live_note(&self, project: &Project, time_zone: &TimeZone) -> Option<LiveNote> {
+        let started = match self.live() {
+            LiveStatus::Running(log) => log.started,
+            _ => None,
+        };
+        let kind = self.project_open_in_live(project)?;
+        let reason = match kind {
+            OpenInLive::Loaded => "Live has its set loaded.".to_owned(),
+            OpenInLive::SavedSinceStart => format!(
+                "One of its sets was saved since Live started ({}), so Live may still have it.",
+                format_date(started, time_zone)
+            ),
+            OpenInLive::Unknown => match self.live() {
+                LiveStatus::Unknown(reason) => reason.clone(),
+                _ => "Live is running, but its log has no start time.".to_owned(),
+            },
+        };
+        Some(LiveNote { kind, reason })
     }
 
     fn player_view(&self) -> Option<PlayerView> {
@@ -262,6 +362,7 @@ impl App {
             .as_ref()
             .filter(|track| track.playing() && track.project == project.path);
         let mut detail = detail(project, self.note_view(), time_zone);
+        detail.open_in_live = self.live_note(project, time_zone);
         for bounce in &mut detail.bounces {
             bounce.playing = playing.is_some_and(|track| track.file_name == bounce.file_name);
         }
@@ -315,6 +416,7 @@ fn detail(project: &Project, note: NoteView, time_zone: &TimeZone) -> DetailView
             })
             .collect(),
         note,
+        open_in_live: None,
     }
 }
 

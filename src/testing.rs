@@ -8,6 +8,7 @@ use std::time::Duration;
 
 use jiff::{SignedDuration, Timestamp};
 
+use crate::ableton::LiveProbe;
 use crate::app::Adapters;
 use crate::audio::{AudioPlayer, PlayError};
 use crate::clock::Clock;
@@ -16,6 +17,7 @@ use crate::domain::bounce::{Bounce, bounce_version, default_patterns};
 use crate::domain::category::{Category, Layout};
 use crate::domain::ids::ProjectId;
 use crate::domain::journal::Journal;
+use crate::domain::live::LiveStatus;
 use crate::domain::project::{ScannedProject, SetFile};
 use crate::store::journal_file::{JournalStore, StoreError};
 use crate::store::notes::{NOTE_FILE, NoteError, NoteStore};
@@ -223,6 +225,21 @@ pub fn adapters(scanner: impl ProjectScanner + 'static, store: FakeStore) -> Ada
         clock: Box::new(FakeClock::default()),
         launcher: Box::new(FakeLauncher::default()),
         player: Box::new(FakePlayer::default()),
+        live: Box::new(FakeLive::default()),
+    }
+}
+
+/// Says what the test sets; counts how often it was asked.
+#[derive(Clone, Default)]
+pub struct FakeLive {
+    pub status: Rc<RefCell<LiveStatus>>,
+    pub checks: Rc<Cell<usize>>,
+}
+
+impl LiveProbe for FakeLive {
+    fn status(&mut self) -> LiveStatus {
+        self.checks.set(self.checks.get() + 1);
+        self.status.borrow().clone()
     }
 }
 

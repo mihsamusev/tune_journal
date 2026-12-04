@@ -119,7 +119,9 @@ ListView {
                 problem: None,
                 status: None,
             },
+            open_in_live: None,
         },
     ),
     player: None,
+    live: None,
 }

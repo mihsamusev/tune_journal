@@ -4,7 +4,7 @@ use eframe::egui::{self, Align, Frame, Label, Layout, Margin, Panel, RichText, S
 use egui_extras::{Column, TableBuilder};
 
 use super::{detail, icons, palette};
-use crate::app::{App, ListView, RowView};
+use crate::app::{App, ListView, LiveView, RowView};
 use crate::domain::listing::{SortColumn, SortDirection};
 
 const ROW_HEIGHT: f32 = 22.0;
@@ -68,6 +68,11 @@ fn toolbar(ui: &mut egui::Ui, app: &mut App, view: &ListView) {
             ui.label(RichText::new(&player.time).color(palette::TEXT_DIM));
         }
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            // Top right corner, the trailing end where status sits on macOS: Live, while it runs.
+            if let Some(live) = &view.live {
+                live_status(ui, live);
+                ui.separator();
+            }
             if ui.button("Refresh").clicked() {
                 app.refresh();
             }
@@ -83,6 +88,20 @@ fn toolbar(ui: &mut egui::Ui, app: &mut App, view: &ListView) {
             }
         });
     });
+}
+
+/// A dot and "Live · <loaded project>"; green when known, dimmed when what Live has is unknown.
+/// Hovering gives since when it runs and the loaded set, or why that is unknown.
+fn live_status(ui: &mut egui::Ui, live: &LiveView) {
+    let colour = if live.known {
+        palette::PLAYING
+    } else {
+        palette::TEXT_DIM
+    };
+    // Right to left: the label is added first so the dot lands before it.
+    let label = ui.label(RichText::new(&live.label).color(colour));
+    let dot = icons::dot(ui, colour);
+    label.union(dot).on_hover_text(&live.hint);
 }
 
 fn footer(ui: &mut egui::Ui, view: &ListView) {

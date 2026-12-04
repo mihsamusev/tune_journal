@@ -76,15 +76,7 @@ impl eframe::App for Window {
             ui.ctx()
                 .send_viewport_cmd(egui::ViewportCommand::CancelClose);
         }
-        if self.app.is_playing() {
-            // The slider and the clock move while a bounce plays; about 30 redraws a second.
-            ui.ctx()
-                .request_repaint_after(std::time::Duration::from_millis(33));
-        } else if self.app.note_unsaved() {
-            // egui only redraws on input; wake up to save once typing has paused.
-            ui.ctx()
-                .request_repaint_after(std::time::Duration::from_millis(250));
-        }
+        ui.ctx().request_repaint_after(wake_after(&self.app));
 
         let view = self.app.view(&self.time_zone);
         list::show(ui, &mut self.app, &view);
@@ -93,6 +85,21 @@ impl eframe::App for Window {
     /// Last chance to save if the app ends without a close request the frame loop saw.
     fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
         self.app.save_note_now();
+    }
+}
+
+/// When the next frame must run even without input, since egui only redraws on input.
+///
+/// - While a bounce plays, the slider and the clock move: about 30 redraws a second.
+/// - While the note is unsaved, to save it once typing has paused.
+/// - Otherwise, to check on Live (it starts, quits and loads sets while this window sits idle).
+fn wake_after(app: &App) -> std::time::Duration {
+    if app.is_playing() {
+        std::time::Duration::from_millis(33)
+    } else if app.note_unsaved() {
+        std::time::Duration::from_millis(250)
+    } else {
+        crate::app::LIVE_POLL.unsigned_abs()
     }
 }
 
