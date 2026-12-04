@@ -150,3 +150,17 @@ fn settings_on_first_run() {
     let mut harness = settings::setup_harness(rendering(), &store, form, opener);
     snapshot(&mut harness, "settings_on_first_run");
 }
+
+/// The note rendered: headings, bullets, open and ticked checkboxes, inline styles and a link.
+#[test]
+fn note_preview() {
+    let notes = FakeNotes::default();
+    notes.put(
+        SUMMONER,
+        "# Mix v5\nOn the **monitors**, *not* headphones.\n## Drop\n- kick too loud\n  - sidechain the bass\n- [ ] re-bounce\n- [x] fix the intro\n- [ ]\n## Master\n1. `-14 LUFS`, see https://example.com",
+    );
+    let mut app = app_with_notes(&notes);
+    app.select(SUMMONER.into());
+    let mut harness = harness(rendering(), app);
+    snapshot(&mut harness, "note_preview");
+}

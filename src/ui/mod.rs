@@ -4,6 +4,7 @@
 mod detail;
 mod icons;
 mod list;
+mod markdown;
 mod palette;
 mod settings;
 

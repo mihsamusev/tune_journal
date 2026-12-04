@@ -419,6 +419,7 @@ fn closing_saves_the_note_or_is_cancelled_while_it_cannot_be_saved() {
 mod images;
 
 mod live;
+mod markdown;
 mod player;
 mod relocate;
 mod settings;

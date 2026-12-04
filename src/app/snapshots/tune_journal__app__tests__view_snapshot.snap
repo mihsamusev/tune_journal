@@ -123,6 +123,8 @@ ListView {
                 text: "",
                 problem: None,
                 status: None,
+                body: Edit,
+                can_switch: true,
             },
             open_in_live: None,
             move_to: [

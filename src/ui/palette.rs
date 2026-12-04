@@ -10,6 +10,8 @@ pub const SURFACE: Color32 = Color32::from_rgb(0x24, 0x24, 0x24);
 pub const DETAIL: Color32 = Color32::from_rgb(0x3e, 0x3e, 0x3e);
 /// `ControlForeground`: text.
 pub const TEXT: Color32 = Color32::from_rgb(0xb5, 0xb5, 0xb5);
+/// Headings and bold text in notes: brighter than body text, as Live shows titles.
+pub const TEXT_STRONG: Color32 = Color32::from_rgb(0xe8, 0xe8, 0xe8);
 /// `TextDisabled` / `SelectionFrame`: secondary text, focus outline.
 pub const TEXT_DIM: Color32 = Color32::from_rgb(0x75, 0x75, 0x75);
 /// `ControlBackground`: widgets and text fields.
@@ -24,6 +26,13 @@ pub const PLAYING: Color32 = Color32::from_rgb(0x00, 0xd3, 0x8d);
 pub const ERROR: Color32 = Color32::from_rgb(0xff, 0x55, 0x59);
 
 const INTER: &[u8] = include_bytes!("../../assets/fonts/Inter-Regular.ttf");
+/// Same release as Regular (Inter 4.1), for headings and bold text in notes.
+const INTER_SEMIBOLD: &[u8] = include_bytes!("../../assets/fonts/Inter-SemiBold.ttf");
+
+/// The semibold weight; egui cannot embolden a regular font.
+pub fn semibold() -> FontFamily {
+    FontFamily::Name("semibold".into())
+}
 
 /// Dark visuals in the palette's colours.
 pub fn visuals() -> Visuals {
@@ -64,8 +73,16 @@ pub fn fonts() -> FontDefinitions {
     fonts
         .font_data
         .insert("Inter".to_owned(), FontData::from_static(INTER).into());
+    fonts.font_data.insert(
+        "Inter SemiBold".to_owned(),
+        FontData::from_static(INTER_SEMIBOLD).into(),
+    );
     for family in [FontFamily::Proportional, FontFamily::Monospace] {
         fonts.families.insert(family, vec!["Inter".to_owned()]);
     }
+    fonts.families.insert(
+        semibold(),
+        vec!["Inter SemiBold".to_owned(), "Inter".to_owned()],
+    );
     fonts
 }

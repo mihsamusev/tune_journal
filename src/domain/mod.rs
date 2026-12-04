@@ -6,6 +6,7 @@ pub mod ids;
 pub mod journal;
 pub mod listing;
 pub mod live;
+pub mod markdown;
 pub mod note;
 pub mod project;
 pub mod relocate;

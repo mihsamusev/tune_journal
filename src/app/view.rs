@@ -10,6 +10,7 @@ use super::{App, TimerControls, TimerView};
 use crate::domain::category::Category;
 use crate::domain::listing::{SortColumn, SortDirection, Summary};
 use crate::domain::live::{LiveStatus, OpenInLive};
+use crate::domain::markdown::Block;
 use crate::domain::project::{Project, ProjectIssue};
 
 /// Shown where a project has no date, or no bounce.
@@ -202,6 +203,20 @@ pub struct NoteView {
     pub problem: Option<NoteViewProblem>,
     /// Shown faintly next to the label; `None` before the first edit and while a problem is shown.
     pub status: Option<SaveStatus>,
+    /// Rendered, or the editor.
+    pub body: NoteBody,
+    /// The Edit/Preview button works (not while a problem holds the editor open).
+    pub can_switch: bool,
+}
+
+/// What the note pane shows.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub enum NoteBody {
+    /// The rendered note (empty for an empty note).
+    Preview(Vec<Block>),
+    /// The editor, on [`NoteView::text`].
+    #[default]
+    Edit,
 }
 
 /// Whether the typed text is on disk yet.
