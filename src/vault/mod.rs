@@ -12,8 +12,11 @@ use crate::domain::category::Layout;
 use crate::domain::ids::InvalidProjectId;
 use crate::domain::project::ScannedProject;
 
-/// Name of the hidden file holding a project's ID, shared with `ableton-timer`.
-const MARKER_FILE: &str = ".ableton-timer-id";
+/// Name of the hidden file holding a project's ID.
+const MARKER_FILE: &str = ".tune_journal-id";
+
+/// The marker's earlier name. A folder holding only this one has it renamed on scan, keeping the ID.
+const OLD_MARKER_FILE: &str = ".ableton-timer-id";
 
 /// Finds projects. A trait so the controller can be tested without a vault (S3).
 pub trait ProjectScanner {

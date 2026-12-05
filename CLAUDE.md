@@ -1,6 +1,6 @@
 # tune_journal
 
-Rust successor to `ableton-timer` (a Go CLI timing work sessions on Ableton projects). Design: `docs/design.md`.
+A macOS app over an Ableton project vault: time spent, bounces, notes and stages. Design: `docs/design.md`.
 
 - Code and test rules: @docs/rust-guidelines.md. Each rule is tagged with what enforces it; only `[review]` rules rely on you.
 - Hooks run `cargo fmt`, clippy and `scripts/check-conventions.sh` after each edit. Fix what they report, never loosen the rules. Changes to lint config, hooks, CI or the guidelines need the user's approval.

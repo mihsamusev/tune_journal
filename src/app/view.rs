@@ -492,7 +492,7 @@ fn format_date(timestamp: Option<Timestamp>, time_zone: &TimeZone) -> String {
 fn issue_text(issue: &ProjectIssue) -> String {
     match issue {
         ProjectIssue::DuplicateId { other } => format!(
-            "Same ID as {}: copied project? Delete .ableton-timer-id from one of them.",
+            "Same ID as {}: copied project? Delete .tune_journal-id from one of them.",
             other.display()
         ),
     }

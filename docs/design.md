@@ -1,6 +1,7 @@
 # tune_journal: MVP design
 
-Status: draft, for review in a PR. Scope is the MVP; later work is listed in "After the MVP".
+Status: the MVP is built (milestones in 10), with the additions listed there. Later work is in
+"After the MVP".
 
 ## 1. What it is
 
@@ -10,8 +11,8 @@ It also tells you whether a versioned bounce exists, and keeps notes. You can mo
 completion stages (moving its folder on disk), time a work session, open the `.als`, and play its
 bounces inside the app.
 
-It succeeds `ableton-timer` (Go CLI). It fixes these gaps: a session lost on Ctrl-C, no pause, a timer
-that has to run to the end, and line-based prompts.
+The timer is built so a session is never lost: it pauses, stops at any moment, and a crash costs at
+most a minute.
 
 ### Goals (MVP)
 
@@ -28,7 +29,6 @@ that has to run to the end, and line-based prompts.
 
 - Categories with different behaviour: they are folder mappings only.
 - Syncing the timer with Ableton opening or closing a set. The timer is manual.
-- A settings window: config is a JSON file.
 - Choosing an output device, waveforms, A/B comparison of versions.
 - Session notes on Stop: notes are free text only.
 - Watching the filesystem live: the app rescans on demand (see 5.1).
@@ -42,9 +42,8 @@ What the design must handle, from `~/Music/Ableton/Projects` (2026-12-03):
   `__released` (12).
 - A project is a folder holding at least one top-level `.als` file (`Backup/` also has `.als` files,
   so only the top level counts). Ableton names it `<name> Project`.
-- 123 projects already carry a `.ableton-timer-id` marker (a UUID) and have time recorded in
-  `~/Library/Application Support/ableton-timer/store.json` (`{version: 2, projects: {uuid: {path,
-  secondsSpent, deleted}}}`).
+- 123 projects already carry an ID marker (a UUID) and time recorded before this app, kept as a
+  total per project (6.3).
 - Some projects hold several `.als` files (up to 7).
 - Bounces sit in the project folder with mixed naming: `orc clouds v5.mp3`, `orc clouds (wip v3).mp3`,
   `poka (v1 master).mp3`, `last 2 neurons 27-05-25 v4.mp3`, `orc clouds 1.mp3`. The bounce name does not
@@ -58,11 +57,11 @@ What the design must handle, from `~/Music/Ableton/Projects` (2026-12-03):
 | **Category** | `InProgress`, `Done` or `Released`. Each maps to one or more stage folders. |
 | **Stage folder** | A direct child of the vault root, listed under exactly one category. |
 | **Project** | A direct child folder of a stage folder with at least one top-level `.als`. |
-| **Project ID** | UUID in the project's `.ableton-timer-id` file (same marker as `ableton-timer`). Created on first scan if missing. The ID, not the path, is the identity: time follows the folder when it moves. |
+| **Project ID** | UUID in the project's `.tune_journal-id` file. Created on first scan if missing; a marker still under its earlier name is renamed, keeping the ID. The ID, not the path, is the identity: time follows the folder when it moves. |
 | **Set** | A top-level `.als` file in a project. |
 | **Bounce** | A top-level audio file in a project whose name matches a bounce pattern. It carries a version number. |
 | **Interval** | A closed span of worked time (`start`, `end`) on one project. |
-| **Total time** | Time imported from `ableton-timer` plus the sum of intervals, plus the running span if a timer is running. |
+| **Total time** | Earlier time (6.3) plus the sum of intervals, plus the running span if a timer is running. |
 | **Last edited** | Newest modification time among the project's sets. |
 
 ## 4. Configuration
@@ -79,8 +78,7 @@ first run, and edited there or by hand afterwards:
     "done": ["__done"],
     "released": ["__released"]
   },
-  "bounce_patterns": ["{name} v{version}.mp3", "{name}_v{version}.mp3", "{name} (wip v{version}).mp3"],
-  "legacy_store": "~/Library/Application Support/ableton-timer/store.json"
+  "bounce_patterns": ["{name} v{version}.mp3", "{name}_v{version}.mp3", "{name} (wip v{version}).mp3"]
 }
 ```
 
@@ -91,7 +89,6 @@ first run, and edited there or by hand afterwards:
   every category has at least one folder, no folder appears twice, each folder exists, each pattern
   parses. An invalid config opens the settings
   window (4.1) with the problem, naming the file. The app does not fall back silently.
-- `legacy_store` is optional; see 6.3.
 - `bounce_patterns` is optional: a config written before it existed gets the three defaults above. An
   empty list finds no bounces.
 
@@ -109,10 +106,8 @@ The config is edited in the app; editing `config.json` by hand still works.
   applies it at once (rescan with the new folders and patterns); Cancel drops the changes.
 - **Fields:** the vault folder (a path, with **Choose…** opening the macOS folder dialog); per
   category its stage folders (names under the vault, one per line, at least one; the first is where
-  moves go); the bounce patterns (one per line, in order); and, on first run only, the
-  `ableton-timer` store to import (a file, with Choose…; empty means none). After the first run
-  there is a journal, so the store would not be read again and the field is hidden (its value is
-  kept).
+  moves go); and the bounce patterns (one per line, in order). The app's version shows at the
+  bottom right, next to Save.
 - **Checks while typing:** the same validation as at startup (4), shown under the field it is about.
   Blank lines are ignored. Stage folders that do not exist are listed, with **Create missing folders**: it makes those empty
   folders in the vault and nothing else. Save is disabled until the form is valid and every folder
@@ -154,8 +149,8 @@ One window (egui/eframe). Left: the project list. Right: details of the selected
 └──────────────────────────────────────────────┴────────────────────────────────────────┘
 ```
 
-- **List.** Click a column header to sort by it; the default is last edited, newest first (as in
-  `ableton-timer`). Category tabs filter the list, and the text box filters by name. The display name
+- **List.** Click a column header to sort by it; the default is last edited, newest first.
+  Category tabs filter the list, and the text box filters by name. The display name
   is the folder name without its trailing ` Project`. The footer reads "Time Spent 19 h 50 min across
   54 projects" for the visible rows. Rows with no bounce show `—`. Column borders can be dragged.
   Time is always labelled "Time Spent", never just "Time", so it is not read as a track's length.
@@ -292,11 +287,11 @@ the colours are constants in the app, and the font is an open font bundled with 
 | Data | Location | Written when |
 |---|---|---|
 | Time spent (intervals, timer state) | `journal.json` next to the config (default `~/Library/Application Support/tune_journal/`) | every start, pause, resume and stop; a heartbeat every 60 s while running; after a move (`last_path`) |
-| Config | `~/Library/Application Support/tune_journal/config.json` | first run only (defaults); then by hand |
-| Project ID | `<project>/.ableton-timer-id` | first scan of a project without one |
+| Config | `~/Library/Application Support/tune_journal/config.json` | Save in the settings window (4.1); or by hand |
+| Project ID | `<project>/.tune_journal-id` | first scan of a project without one (or with one under its earlier name, renamed) |
 | Notes | `<project>/tune_journal.md` | 1 s after typing stops, on selection change, on quit |
 | Last edited | not stored: read from the sets' mtimes on each scan | never (the app never touches `.als` files) |
-| `ableton-timer` store, Ableton's `Log.txt` | their own locations | never: read-only |
+| Ableton's `Log.txt` | its own location | never: read-only |
 
 ### 6.1 Journal store
 
@@ -327,7 +322,7 @@ E5):
 - Unknown fields are refused, not ignored, so an older build cannot load a newer journal and drop
   fields on its next save. Every new field bumps `version`: the timer's `intervals` and `timer` made
   it version 2. A version 1 journal (no intervals, no timer) loads as it is and is written back as
-  version 2, so every project keeps its path and imported time (a property test checks this).
+  version 2, so every project keeps its path and earlier time (a property test checks this).
 - A `timer` on a project the journal has no record of is refused at load, so time always has a
   record to go to.
 
@@ -352,17 +347,14 @@ Running|Paused ──stop──▶ Idle          closes the open interval, if an
   (checked on macOS: frames and a fresh heartbeat while minimized).
 - **Crash recovery.** If startup finds a `running` timer, the app closes the interval at `heartbeat`
   and leaves the timer `Paused`. A banner says how much time was kept, so a crash loses at most 60 s.
-  This replaces `ableton-timer`'s "Ctrl-C loses the whole session".
 - The clock is injected (`Clock` trait, S3), so the state machine and recovery are unit-tested with a
   fake clock.
 
-### 6.3 Importing `ableton-timer` data
+### 6.3 Earlier time
 
-The first run with no `journal.json` reads `legacy_store` (read-only, never modified). It copies each
-project's `secondsSpent` into `imported_seconds` and its `path` into `last_path`, including projects not
-currently found. The `.ableton-timer-id` markers are reused, so no project gets a new identity. After
-the import, time recorded in `ableton-timer` no longer reaches tune_journal. The README says to retire
-the old tool.
+A project's `imported_seconds` is time recorded before intervals were kept: a total, added to the
+intervals. Nothing writes it any more; it is loaded and saved as it is. A first run with no
+`journal.json` starts an empty journal.
 
 ### 6.4 Notes
 
@@ -395,7 +387,7 @@ its own journal and lock, so a trial run works beside the normal app.
 
 | Operation | Behaviour |
 |---|---|
-| **Scan** | For each configured stage folder, read its direct child directories. Keep those with a top-level `.als`. Read or create the marker. Collect sets (name, mtime) and bounces. Two folders with the same ID (a copied project) are both shown with an error badge and excluded from timer and move until one marker is deleted. Unlike `ableton-timer`, the whole scan does not abort. |
+| **Scan** | For each configured stage folder, read its direct child directories. Keep those with a top-level `.als`. Read or create the marker. Collect sets (name, mtime) and bounces. Two folders with the same ID (a copied project) are both shown with an error badge and excluded from timer and move until one marker is deleted. The whole scan does not abort. |
 | **Move** | `rename(project, target_stage/<folder name>)`, into the category's first stage folder. Refused if the destination exists, if the project's timer is active, if one of its sets is open in Ableton (7.1), if it is a copied project, or across volumes (`EXDEV`: no copy and delete in the MVP). See below. |
 | **Rename** | `rename(project, <stage>/<new name>[ Project])`: the same operation and refusals as Move, within the stage folder. A change of case only (`orc clouds` → `Orc Clouds`) is allowed on a case-insensitive disk, where the "destination" is the folder itself. |
 | **Open set** | `open <file.als>` (default app, i.e. Ableton). |
@@ -470,7 +462,6 @@ src/
     project.rs     Project, totals, sorting and filtering for the list
   store/           persistence adapters (the only writers, E5)
     journal.rs     JournalStore trait + JSON adapter, atomic write
-    legacy.rs      ableton-timer store.json reader
     config.rs      config load / default creation
     notes.rs       notes read/write
   vault/           filesystem adapter: ProjectScanner and FolderMover traits, scan, markers, move
@@ -492,7 +483,7 @@ live. `ui/` stays thin, with a few `egui_kittest` snapshot tests of the list and
 | Crate | Why |
 |---|---|
 | `eframe` / `egui` | GUI (pure Rust, single binary, fast to iterate) |
-| `serde`, `serde_json` | config, journal, legacy store |
+| `serde`, `serde_json` | config, journal |
 | `uuid` | project IDs (parse and create markers) |
 | `jiff` (feature `serde`) | timestamps, local-time display, timestamps in the journal |
 | `thiserror`, `anyhow` | typed library errors, binary errors (E2) |
@@ -510,11 +501,12 @@ live. `ui/` stays thin, with a few `egui_kittest` snapshot tests of the list and
 - **Timer:** every transition, the pause/resume sum, crash recovery at heartbeat, starting a second
   project stops the first. Proptest: total time equals the sum of intervals for any command sequence.
 - **Store:** save then load is identity (proptest). An interrupted write leaves the old file intact.
-  The legacy import keeps every project's seconds.
 - **Bounce patterns:** parse errors (no `{version}`, two `{name}`), matching table, latest-version
   choice. Proptest: rendering a pattern with any name and version then matching it returns that version.
 - **Vault (tempdir):** scan finds top-level `.als` only, a marker is created once, a duplicate ID is
   flagged, a move is refused on collision and while the timer is active, and time follows a moved project.
+  A marker under its earlier name is renamed and keeps its ID, or is read where it is when the folder
+  cannot be written; two scans renaming it at once both find the project.
 - **Ableton probe:** table of log fixtures (last load inside or outside the project, defaults loads
   skipped, no log, Live not running, set modified after Live started).
 - **Player controller:** with a fake player: stop keeps the position, seeking while stopped, switching
@@ -536,8 +528,8 @@ live. `ui/` stays thin, with a few `egui_kittest` snapshot tests of the list and
 
 ## 10. Milestones (one PR each)
 
-1. **Skeleton and read-only list:** config, scan, legacy import, journal store, sortable/filterable list,
-   palette and font. Times shown are the imported ones.
+1. **Skeleton and read-only list:** config, scan, journal store, sortable/filterable list, palette and
+   font.
 2. **Notes.**
 3. **Sets and bounces:** set picker and open, bounce patterns, a sortable Bounce column, and an Open
    button per bounce (default app); the player kept it next to Play, and it went when icons replaced the
@@ -549,15 +541,26 @@ live. `ui/` stays thin, with a few `egui_kittest` snapshot tests of the list and
 6. **Timer:** state machine, persistence, heartbeat, crash recovery, header controls. It also adds the
    "refused while the timer is active" rule to moves and renames (5).
 
+Added after the milestones, one PR each:
+
+- **Settings window** (4.1): the form on first run and for a config that cannot be used, and the
+  Settings dialog.
+- **Notes as a notes app** (5): the rendered preview, tickable checkboxes, Enter continuing a list.
+- **Keyboard shortcuts** (5.4).
+- **README**, with pictures from the UI tests' reference images.
+- **No old tool:** the one-time import of an earlier timer's data was removed, and the ID marker got
+  its own name (`.tune_journal-id`, renamed on scan).
+
 ## 11. After the MVP
 
 - Player: output-device choice, waveform, A/B between bounce versions.
 - Categories with behaviour: a release checklist per project (mastered, artwork, metadata, uploaded),
   with readiness shown in the list.
 - Time history: per-day and per-week charts, sessions per project, editing or deleting intervals.
-- Colour thresholds by total time (as in `ableton-timer`'s config).
+- Colour thresholds by total time.
 - A filesystem watcher instead of rescanning on focus. Cross-volume moves.
-- Detecting whether Ableton has the set open, to warn before a move or to suggest starting the timer.
+- Suggesting to start the timer when Live opens a project's set (the open-set check, 7.1, already
+  refuses moves and renames).
 
 ## 12. Open questions
 

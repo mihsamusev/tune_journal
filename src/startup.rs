@@ -13,7 +13,6 @@ use crate::store::config::Config;
 use crate::store::config_file::FsConfigStore;
 use crate::store::instance_lock::{InstanceLock, LockError};
 use crate::store::journal_file::JsonJournalStore;
-use crate::store::legacy::read_legacy;
 use crate::store::notes::FsNotes;
 use crate::vault::{FsMover, FsScanner};
 
@@ -91,9 +90,8 @@ fn config_store(paths: &AppPaths) -> FsConfigStore {
     FsConfigStore::new(paths.config.clone(), paths.home.clone())
 }
 
-/// Loads the journal (importing `ableton-timer` data on first run) and scans the vault of `config`.
+/// Loads the journal (an empty one on first run) and scans the vault of `config`.
 pub fn open(paths: &AppPaths, config: Config) -> Result<App, StartupError> {
-    let legacy_store = config.legacy_store;
     let adapters = Adapters {
         scanner: Box::new(FsScanner),
         store: Box::new(JsonJournalStore::new(paths.journal.clone())),
@@ -105,9 +103,7 @@ pub fn open(paths: &AppPaths, config: Config) -> Result<App, StartupError> {
         mover: Box::new(FsMover),
         config: Box::new(config_store(paths)),
     };
-    let app = App::start(config.layout, adapters, || {
-        legacy_store.as_deref().map_or(Ok(None), read_legacy)
-    })?;
+    let app = App::start(config.layout, adapters)?;
     Ok(app)
 }
 
@@ -141,7 +137,7 @@ pub enum StartupError {
     /// Another copy runs on this journal, or the lock cannot be taken.
     #[error(transparent)]
     Lock(#[from] LockError),
-    /// The journal or the import failed.
+    /// The journal cannot be read or saved.
     #[error(transparent)]
     Start(#[from] StartError),
 }

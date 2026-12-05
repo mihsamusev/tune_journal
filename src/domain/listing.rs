@@ -55,7 +55,7 @@ pub struct ListQuery {
 }
 
 impl Default for ListQuery {
-    /// All projects, last edited first, as `ableton-timer` listed them.
+    /// All projects, last edited first.
     fn default() -> Self {
         Self {
             category: None,

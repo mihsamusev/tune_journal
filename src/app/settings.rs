@@ -18,14 +18,12 @@ pub enum SettingsField {
     Folders(Category),
     /// The bounce patterns, one per line.
     Patterns,
-    /// The `ableton-timer` store to import.
-    LegacyStore,
 }
 
 /// Why the form is open, which decides what it offers.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Mode {
-    /// No config yet: the import field shows, and there is nothing to cancel back to.
+    /// No config yet: there is nothing to cancel back to.
     FirstRun,
     /// The config cannot be used: the app cannot start until it is fixed.
     Fix,
@@ -37,13 +35,11 @@ enum Mode {
 #[derive(Debug)]
 pub struct SettingsForm {
     mode: Mode,
-    /// What the form does not show is written back as it was (the version, and the import path
-    /// after first run).
+    /// What the form does not show is written back as it was (the version).
     base: ConfigFile,
     vault: String,
     folders: FolderTexts,
     patterns: String,
-    legacy_store: String,
     /// Why the config could not be used, as loaded; shown until the form is saved or closed.
     problem: Option<String>,
     check: Check,
@@ -108,8 +104,8 @@ pub struct SettingsView {
     pub folders: Vec<(Category, &'static str, String)>,
     /// The bounce patterns, one per line.
     pub patterns: String,
-    /// The import path; `None` when the field is not offered (after first run).
-    pub legacy_store: Option<String>,
+    /// The app's version, shown at the foot of the form.
+    pub version: &'static str,
     /// What is wrong, and under which field (`None`: about the whole form).
     pub error: Option<(Option<SettingsField>, String)>,
     /// Stage folders to create before saving, as written (`~` for home).
@@ -148,7 +144,6 @@ impl SettingsForm {
                 released: file.categories.released.join("\n"),
             },
             patterns: file.bounce_patterns.join("\n"),
-            legacy_store: file.legacy_store.clone().unwrap_or_default(),
             base: file,
             problem,
             check: Check::Invalid {
@@ -178,7 +173,6 @@ impl SettingsForm {
     pub fn chosen_path(&self, field: SettingsField, store: &dyn ConfigStore) -> Option<PathBuf> {
         let text = match field {
             SettingsField::Vault => &self.vault,
-            SettingsField::LegacyStore => &self.legacy_store,
             SettingsField::Folders(_) | SettingsField::Patterns => return None,
         };
         let text = text.trim();
@@ -272,7 +266,7 @@ impl SettingsForm {
                 })
                 .collect(),
             patterns: self.patterns.clone(),
-            legacy_store: self.offers_import().then(|| self.legacy_store.clone()),
+            version: env!("CARGO_PKG_VERSION"),
             error,
             missing,
             disk_error: self.disk_error.clone().or(folders_error),
@@ -281,18 +275,11 @@ impl SettingsForm {
         }
     }
 
-    /// Before the app runs there may be no journal yet, so the import may still happen: it is
-    /// shown so the path it reads can be seen and changed. A running app has its journal.
-    fn offers_import(&self) -> bool {
-        matches!(self.mode, Mode::FirstRun | Mode::Fix)
-    }
-
     fn text_mut(&mut self, field: SettingsField) -> &mut String {
         match field {
             SettingsField::Vault => &mut self.vault,
             SettingsField::Folders(category) => self.folders.of_mut(category),
             SettingsField::Patterns => &mut self.patterns,
-            SettingsField::LegacyStore => &mut self.legacy_store,
         }
     }
 
@@ -304,10 +291,6 @@ impl SettingsForm {
             *file.categories.of_mut(category) = lines(self.folders.of(category));
         }
         file.bounce_patterns = lines(&self.patterns);
-        if self.offers_import() {
-            let legacy = self.legacy_store.trim();
-            file.legacy_store = (!legacy.is_empty()).then(|| legacy.to_owned());
-        }
         file
     }
 
@@ -357,7 +340,7 @@ fn lines(text: &str) -> Vec<String> {
         .collect()
 }
 
-/// Starts the app with a config; the error, if it cannot (the journal, the import), as text.
+/// Starts the app with a config; the error, if it cannot (the journal), as text.
 pub type Opener<'a> = Box<dyn FnMut(Config) -> Result<App, String> + 'a>;
 
 /// The settings form before the app runs: first run, or a config that cannot be used. Save hands
@@ -372,7 +355,7 @@ pub struct Setup {
 
 impl Setup {
     /// Starts the app with the form's config, and only then writes the config: if the app cannot
-    /// start (a bad import path, say), nothing is written and the form stays open with why, so the
+    /// start (an unreadable journal, say), nothing is written and the form stays open with why, so the
     /// next start does not skip the form and fail the same way.
     pub fn save(&mut self, open: &mut Opener<'_>) -> Option<App> {
         let (file, config) = self.form.checked(&*self.store)?;

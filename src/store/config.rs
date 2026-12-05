@@ -15,8 +15,6 @@ const VERSION: u32 = 1;
 pub struct Config {
     /// Vault root and stage folders per category.
     pub layout: Layout,
-    /// `ableton-timer`'s store, imported once on first run.
-    pub legacy_store: Option<PathBuf>,
 }
 
 /// The config as the file holds it, as text: what the settings window edits. [`ConfigFile::validate`]
@@ -33,9 +31,6 @@ pub struct ConfigFile {
     /// the defaults apply.
     #[serde(default = "default_pattern_texts")]
     pub bounce_patterns: Vec<String>,
-    /// `ableton-timer`'s store; a leading `~` means the home folder.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub legacy_store: Option<String>,
 }
 
 /// Stage folder names per category, as written in the file.
@@ -91,7 +86,6 @@ impl Default for ConfigFile {
                 released: vec!["__released".to_owned()],
             },
             bounce_patterns: default_pattern_texts(),
-            legacy_store: Some("~/Library/Application Support/ableton-timer/store.json".to_owned()),
         }
     }
 }
@@ -130,11 +124,6 @@ impl ConfigFile {
             .collect::<Result<_, _>>()?;
         Ok(Config {
             layout: layout.with_bounce_patterns(patterns),
-            legacy_store: self
-                .legacy_store
-                .as_deref()
-                .filter(|path| !path.trim().is_empty())
-                .map(|path| expand_home(path, home)),
         })
     }
 }
@@ -204,12 +193,6 @@ mod tests {
             config.layout.root(),
             Path::new("/Users/me/Music/Ableton/Projects")
         );
-        assert_eq!(
-            config.legacy_store.as_deref(),
-            Some(Path::new(
-                "/Users/me/Library/Application Support/ableton-timer/store.json"
-            ))
-        );
         assert_eq!(config.layout.bounce_patterns(), default_patterns());
     }
 
@@ -255,17 +238,21 @@ mod tests {
         let text = r#"{"version": 1, "vault_root": "/v", "added_later": true,
             "categories": {"in_progress": ["a"], "done": ["b"], "released": ["c"]}}"#;
         let config = parse_config(text, home()).unwrap();
-        assert_eq!(config.legacy_store, None);
         assert_eq!(config.layout.bounce_patterns(), default_patterns());
     }
 
+    /// Configs written before the one-time import was removed name its file; they still open, and
+    /// saving from the settings window drops the key.
     #[test]
-    fn an_empty_legacy_store_means_none() {
-        let file = ConfigFile {
-            legacy_store: Some("  ".to_owned()),
-            ..ConfigFile::default()
-        };
-        assert_eq!(file.validate(home()).unwrap().legacy_store, None);
+    fn a_config_naming_the_removed_import_still_opens() {
+        let text = r#"{"version": 1, "vault_root": "/v", "legacy_store": "~/old/store.json",
+            "categories": {"in_progress": ["a"], "done": ["b"], "released": ["c"]}}"#;
+        let file = ConfigFile::from_json(text).unwrap();
+        assert!(!file.to_json().unwrap().contains("legacy_store"));
+        assert_eq!(
+            parse_config(text, home()).unwrap().layout.root(),
+            Path::new("/v")
+        );
     }
 
     #[test]

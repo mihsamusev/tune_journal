@@ -111,7 +111,7 @@ impl App {
     fn refusal_reason(&self, project: &Project) -> Option<String> {
         let reason = match refusal(project, &self.live, self.journal.timer())? {
             Refusal::Copied(_) => {
-                "It is a copied project: delete one copy's .ableton-timer-id first.".to_owned()
+                "It is a copied project: delete one copy's .tune_journal-id first.".to_owned()
             }
             Refusal::TimerActive => "Its timer is on. Stop it first.".to_owned(),
             Refusal::OpenInLive(OpenInLive::Loaded) => {
@@ -230,7 +230,7 @@ mod tests {
             mover: Box::new(mover.clone()),
             ..adapters(mover.vault.clone(), store.clone())
         };
-        let mut app = App::start(layout(), adapters, || Ok(None)).unwrap();
+        let mut app = App::start(layout(), adapters).unwrap();
         app.select(A.into());
         Fixture {
             app,
