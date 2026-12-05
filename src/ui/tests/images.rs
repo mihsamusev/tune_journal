@@ -164,3 +164,17 @@ fn note_preview() {
     let mut harness = harness(rendering(), app);
     snapshot(&mut harness, "note_preview");
 }
+
+/// The app icon, 1024 px square: `scripts/bundle.sh` makes the bundle's `.icns` from this image.
+#[test]
+fn app_icon() {
+    let mut harness = rendering()
+        .with_size([1024.0, 1024.0])
+        .with_pixels_per_point(1.0)
+        .build_ui(|ui| {
+            let canvas = ui.ctx().content_rect();
+            crate::ui::app_icon::paint(ui.painter(), canvas);
+        });
+    harness.run();
+    snapshot(&mut harness, "app_icon");
+}

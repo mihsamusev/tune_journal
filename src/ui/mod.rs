@@ -1,6 +1,9 @@
 //! The egui window: draws [`ListView`](crate::app::ListView) and calls the controller. Kept thin;
 //! behaviour lives in [`crate::app`].
 
+/// Drawn only to render the bundle's icon image (a macOS image test).
+#[cfg(all(test, target_os = "macos"))]
+mod app_icon;
 mod detail;
 mod icons;
 mod list;
