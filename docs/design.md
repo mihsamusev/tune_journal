@@ -32,7 +32,8 @@ most a minute.
 - Choosing an output device, waveforms, A/B comparison of versions.
 - Session notes on Stop: notes are free text only.
 - Watching the filesystem live: the app rescans on demand (see 5.1).
-- Windows/Linux packaging. macOS is the target; code stays portable where that costs nothing.
+- Windows/Linux packaging, Intel Macs, notarization. macOS on Apple Silicon is the target; code
+  stays portable where that costs nothing.
 
 ## 2. The vault today
 
@@ -548,6 +549,11 @@ Added after the milestones, one PR each:
 - **Notes as a notes app** (5): the rendered preview, tickable checkboxes, Enter continuing a list.
 - **Keyboard shortcuts** (5.4).
 - **README**, with pictures from the UI tests' reference images.
+- **Release and install:** pushing a tag `vX.Y.Z` (matching Cargo.toml) makes CI build
+  `tune_journal.app` for Apple Silicon (`scripts/bundle.sh`: ad-hoc signed, not notarized, icon from
+  the `app_icon` image test) and publish it with `scripts/install.sh`. That script, run with
+  `curl … | sh`, installs the app into `/Applications` (or `~/Applications`) or replaces the version
+  already there; curl marks nothing as quarantined, so Gatekeeper lets the unnotarized app open.
 - **No old tool:** the one-time import of an earlier timer's data was removed, and the ID marker got
   its own name (`.tune_journal-id`, renamed on scan).
 

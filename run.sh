@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Runs tune_journal from source, until there is a stable release build.
+# Runs tune_journal from source (the released app installs with scripts/install.sh).
 #
 #   ./run.sh                    your vault, config in ~/Library/Application Support/tune_journal/
 #   ./run.sh --config <path>    another config; its journal.json sits next to it (e.g. a trial copy)

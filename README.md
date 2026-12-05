@@ -3,7 +3,22 @@
 A macOS journal for your Ableton Live projects: time spent, bounces, notes and stages, in one
 window.
 
-## TL;DR
+## Install
+
+On a Mac with Apple Silicon, in Terminal:
+
+```sh
+curl -fsSL https://github.com/mihsamusev/tune_journal/releases/latest/download/install.sh | sh
+```
+
+It puts `tune_journal.app` in Applications. The first start asks for your vault folder and offers
+to create the stage folders.
+
+- **Update:** run the same command; it replaces the app wherever it is installed.
+- **Uninstall:** delete the app. Your journal and settings stay in
+  `~/Library/Application Support/tune_journal`, your notes in the project folders.
+
+## From source
 
 Needs [Rust](https://rustup.rs) (the pinned toolchain installs itself).
 
@@ -12,8 +27,8 @@ git clone https://github.com/mihsamusev/tune_journal && cd tune_journal
 ./run.sh                    # first build takes a few minutes
 ```
 
-The first start asks for your vault folder and offers to create the stage folders. To try it on a
-copy, run `./run.sh --config <copy>/config.json`; the journal sits next to that config.
+To try it on a copy of your vault, run `./run.sh --config <copy>/config.json`; the journal sits next
+to that config. A release is cut by pushing a tag `vX.Y.Z` matching Cargo.toml's version.
 
 ## Features
 
