@@ -7,35 +7,25 @@ use jiff::tz::TimeZone;
 use super::*;
 use crate::domain::ids::Seconds;
 use crate::domain::journal::ProjectRecord;
-use crate::store::legacy::LegacyError;
 use crate::testing::{
     FakeLauncher, FakeScanner, FakeStore, UnreadableFolder, adapters, found, id, layout, undated,
     with_files,
 };
 
-fn legacy(n: u128, path: &str, seconds: u64) -> Journal {
+/// A journal holding project `n`, last seen at `path`, with `seconds` of time from before intervals.
+fn journal_with(n: u128, path: &str, seconds: u64) -> Journal {
     Journal::from_records([(
         id(n),
         ProjectRecord::new(PathBuf::from(path), Seconds::new(seconds)),
     )])
 }
 
-fn start(scanner: &FakeScanner, store: &FakeStore, import: Option<Journal>) -> App {
-    App::start(layout(), adapters(scanner.clone(), store.clone()), || {
-        Ok(import)
-    })
-    .unwrap()
-}
-
-#[test]
-fn import_is_skipped_once_a_journal_exists() {
-    let store = FakeStore::default();
-    store.save(&Journal::empty()).unwrap();
-    let app = App::start(layout(), adapters(FakeScanner::default(), store), || {
-        panic!("import must not run when a journal exists")
-    })
-    .unwrap();
-    assert_eq!(app.view(&TimeZone::UTC).rows, []);
+/// The app over `scanner`, its journal in `store` (`journal` put there first, as saved earlier).
+fn start(scanner: &FakeScanner, store: &FakeStore, journal: Option<Journal>) -> App {
+    if journal.is_some() {
+        *store.saved.borrow_mut() = journal;
+    }
+    App::start(layout(), adapters(scanner.clone(), store.clone())).unwrap()
 }
 
 #[test]
@@ -69,7 +59,6 @@ fn scan_problems_are_shown_and_the_app_still_starts() {
             },
             FakeStore::default(),
         ),
-        || Ok(None),
     )
     .unwrap();
     assert_eq!(
@@ -141,43 +130,28 @@ fn only_the_clicked_copy_of_a_duplicated_project_is_selected() {
 fn unreadable_journal_stops_startup_without_saving() {
     let store = FakeStore::default();
     store.fail_load.set(true);
-    let result = App::start(
-        layout(),
-        adapters(FakeScanner::default(), store.clone()),
-        || Ok(Some(legacy(1, "/old/a", 600))),
-    );
+    let result = App::start(layout(), adapters(FakeScanner::default(), store.clone()));
     assert!(matches!(result, Err(StartError::Store(_))));
     assert_eq!(*store.saves.borrow(), 0);
 }
 
 #[test]
-fn failed_import_stops_startup_without_saving() {
+fn first_run_saves_an_empty_journal() {
     let store = FakeStore::default();
-    let result = App::start(
-        layout(),
-        adapters(FakeScanner::default(), store.clone()),
-        || {
-            Err(LegacyError::Read {
-                path: "/old/store.json".into(),
-                source: std::io::Error::other("denied"),
-            })
-        },
-    );
-    assert!(matches!(result, Err(StartError::Legacy(_))));
-    assert_eq!(*store.saves.borrow(), 0);
-}
-
-#[test]
-fn first_run_saves_the_import_even_when_nothing_on_disk_changed() {
-    let imported = legacy(7, "/vault/old/gone Project", 600);
-    let store = FakeStore::default();
-    start(&FakeScanner::default(), &store, Some(imported.clone()));
-    assert_eq!(*store.saved.borrow(), Some(imported));
+    start(&FakeScanner::default(), &store, None);
+    assert_eq!(*store.saved.borrow(), Some(Journal::empty()));
     assert_eq!(*store.saves.borrow(), 1);
 }
 
 #[test]
-fn imported_time_is_shown_for_a_project_found_on_disk() {
+fn a_journal_found_is_not_saved_again_at_start() {
+    let store = FakeStore::default();
+    start(&FakeScanner::default(), &store, Some(Journal::empty()));
+    assert_eq!(*store.saves.borrow(), 0);
+}
+
+#[test]
+fn earlier_time_is_shown_for_a_project_found_on_disk() {
     let scanner = FakeScanner::default();
     scanner
         .0
@@ -186,7 +160,7 @@ fn imported_time_is_shown_for_a_project_found_on_disk() {
     let app = start(
         &scanner,
         &FakeStore::default(),
-        Some(legacy(1, "/old/a Project", 3_600)),
+        Some(journal_with(1, "/old/a Project", 3_600)),
     );
     assert_eq!(app.view(&TimeZone::UTC).rows[0].time_spent, "01:00");
 }
@@ -268,7 +242,7 @@ fn footer_summarises_only_the_visible_rows() {
     let mut app = start(
         &scanner,
         &FakeStore::default(),
-        Some(legacy(2, "/old/b", 600)),
+        Some(journal_with(2, "/old/b", 600)),
     );
     app.show_category(Some(Category::Released));
     assert_eq!(
@@ -288,7 +262,7 @@ fn app_with_launcher(launcher: &FakeLauncher) -> App {
         launcher: Box::new(launcher.clone()),
         ..adapters(scanner, FakeStore::default())
     };
-    App::start(layout(), adapters, || Ok(None)).unwrap()
+    App::start(layout(), adapters).unwrap()
 }
 
 #[test]

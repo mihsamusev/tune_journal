@@ -3,7 +3,6 @@ use jiff::tz::TimeZone;
 use super::*;
 use crate::app::{Adapters, NoteBody, NoteView, NoteViewProblem, SaveStatus};
 use crate::domain::category::Category;
-use crate::domain::journal::Journal;
 use crate::testing::{FakeClock, FakeNotes, FakeScanner, FakeStore, found, layout};
 
 const A: &str = "/vault/__in_progress/a Project";
@@ -44,7 +43,7 @@ fn fixture() -> Fixture {
         clock: Box::new(clock.clone()),
         ..crate::testing::adapters(scanner.clone(), FakeStore::default())
     };
-    let mut app = App::start(layout(), adapters, || Ok(Some(Journal::empty()))).unwrap();
+    let mut app = App::start(layout(), adapters).unwrap();
     app.select(A.into());
     Fixture {
         app,

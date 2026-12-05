@@ -1,7 +1,7 @@
 # tune_journal
 
 A macOS journal for your Ableton Live projects: time spent, bounces, notes and stages, in one
-window. It succeeds [ableton-timer](docs/design.md#1-what-it-is).
+window.
 
 ## TL;DR
 
@@ -40,8 +40,8 @@ references never break.
 a taken name is refused.
 ![Renaming](tests/snapshots/renaming_to_a_taken_name.png)
 
-**Settings.** A form on first run and from the header: vault, stage folders, bounce name patterns,
-and a one-time import from ableton-timer.
+**Settings.** A form on first run and from the header: vault, stage folders and bounce name
+patterns.
 ![First run](tests/snapshots/settings_on_first_run.png)
 
 **Shortcuts.** Shown in the footer.

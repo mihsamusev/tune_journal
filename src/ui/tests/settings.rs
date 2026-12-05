@@ -115,7 +115,7 @@ pub(super) fn setup_harness(
     harness
 }
 
-/// Starts the sample vault, failing the first `failures` times with an import error; records
+/// Starts the sample vault, failing the first `failures` times with a journal error; records
 /// each vault it was asked to open.
 pub(super) fn opener(failures: usize, opened: &Rc<RefCell<Vec<PathBuf>>>) -> Opener<'static> {
     let opened = Rc::clone(opened);
@@ -124,7 +124,7 @@ pub(super) fn opener(failures: usize, opened: &Rc<RefCell<Vec<PathBuf>>>) -> Ope
         opened.borrow_mut().push(config.layout.root().to_owned());
         if failures > 0 {
             failures -= 1;
-            return Err("cannot read ableton-timer store /x/store.json: invalid JSON".to_owned());
+            return Err("cannot read journal /x/journal.json: invalid JSON".to_owned());
         }
         Ok(app_over(sample_scanner()))
     })
@@ -155,7 +155,7 @@ fn create_folders_and_save(harness: &mut Harness<'_, Shell<'static>>) {
 fn first_run_creates_the_folders_saves_and_starts_the_app() {
     let (mut harness, store, opened) = first_run_window(0);
     harness.get_by_label("Set up tune_journal");
-    harness.get_by_label("ableton-timer store");
+    harness.get_by_label(&format!("tune_journal {}", env!("CARGO_PKG_VERSION")));
     assert!(
         harness.query_by_label("Cancel").is_none(),
         "nothing to go back to"
@@ -180,13 +180,13 @@ fn first_run_creates_the_folders_saves_and_starts_the_app() {
     );
 }
 
-/// Regression: the config was written before the import ran, so a bad import path made every
-/// later start skip the form and fail.
+/// Regression: the config was written before the app started, so an app that could not start
+/// (then, a bad import path) made every later start skip the form and fail.
 #[test]
 fn an_app_that_cannot_start_writes_nothing_and_keeps_the_form() {
     let (mut harness, store, opened) = first_run_window(1);
     create_folders_and_save(&mut harness);
-    harness.get_by_label("cannot read ableton-timer store /x/store.json: invalid JSON");
+    harness.get_by_label("cannot read journal /x/journal.json: invalid JSON");
     harness.get_by_label("Set up tune_journal");
     assert_eq!(store.saves.get(), 0, "nothing written");
 

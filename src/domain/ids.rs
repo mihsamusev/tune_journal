@@ -7,7 +7,7 @@ use std::ops::Add;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-/// A project's identity: the UUID in its `.ableton-timer-id` marker. It follows the folder when the
+/// A project's identity: the UUID in its `.tune_journal-id` marker. It follows the folder when the
 /// folder moves, so time is keyed by it rather than by path.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(transparent)]
@@ -87,7 +87,7 @@ impl Seconds {
     }
 }
 
-/// `hh:mm`, as `ableton-timer` printed it; hours grow past two digits.
+/// `hh:mm`; hours grow past two digits.
 impl fmt::Display for Seconds {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let minutes = self.0 / 60;

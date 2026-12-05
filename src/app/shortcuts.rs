@@ -90,7 +90,6 @@ mod tests {
 
     use crate::app::{Adapters, App};
     use crate::domain::category::Category;
-    use crate::domain::journal::Journal;
     use crate::domain::listing::SortColumn;
     use crate::testing::{FakePlayer, FakeScanner, FakeStore, adapters, found, layout, with_files};
 
@@ -117,7 +116,7 @@ mod tests {
             player: Box::new(player.clone()),
             ..adapters(scanner, FakeStore::default())
         };
-        let mut app = App::start(layout(), adapters, || Ok(Some(Journal::empty()))).unwrap();
+        let mut app = App::start(layout(), adapters).unwrap();
         app.sort_by(SortColumn::Name);
         (app, player)
     }

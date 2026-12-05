@@ -31,7 +31,6 @@ use crate::domain::listing::{ListQuery, SortColumn};
 use crate::domain::project::{Project, assemble};
 use crate::store::config_file::ConfigStore;
 use crate::store::journal_file::{JournalStore, StoreError};
-use crate::store::legacy::LegacyError;
 use crate::store::notes::NoteStore;
 use crate::vault::{FolderMover, ProjectScanner};
 
@@ -121,13 +120,9 @@ impl std::fmt::Debug for App {
 }
 
 impl App {
-    /// Loads the journal and scans the vault. On first run (no journal yet) the journal starts from
-    /// `import` (the `ableton-timer` store) and is saved straight away, so the import happens once.
-    pub fn start(
-        layout: Layout,
-        adapters: Adapters,
-        import: impl FnOnce() -> Result<Option<Journal>, LegacyError>,
-    ) -> Result<Self, StartError> {
+    /// Loads the journal and scans the vault. On first run (no journal yet) an empty journal is
+    /// saved straight away.
+    pub fn start(layout: Layout, adapters: Adapters) -> Result<Self, StartError> {
         let Adapters {
             scanner,
             store,
@@ -142,7 +137,7 @@ impl App {
         let mut journal = if let Some(journal) = store.load()? {
             journal
         } else {
-            let journal = import()?.unwrap_or_else(Journal::empty);
+            let journal = Journal::empty();
             store.save(&journal)?;
             journal
         };
@@ -301,15 +296,12 @@ impl App {
     }
 }
 
-/// The app could not start: the journal is unreadable, or the import failed.
+/// The app could not start: the journal cannot be read or saved.
 #[derive(Debug, thiserror::Error)]
 pub enum StartError {
     /// Loading or saving the journal failed.
     #[error(transparent)]
     Store(#[from] StoreError),
-    /// Importing `ableton-timer` data failed.
-    #[error(transparent)]
-    Legacy(#[from] LegacyError),
 }
 
 /// An error and its causes on one line, for banners.

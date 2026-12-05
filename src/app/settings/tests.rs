@@ -18,15 +18,11 @@ fn defaults_present(store: &FakeConfigStore) {
 }
 
 #[test]
-fn first_run_offers_the_defaults_and_the_import_but_no_cancel() {
+fn first_run_offers_the_defaults_but_no_cancel() {
     let store = empty();
     let view = SettingsForm::first_run(&store).view(&store);
     assert_eq!(view.title, "Set up tune_journal");
     assert_eq!(view.vault, "~/Music/Ableton/Projects");
-    assert_eq!(
-        view.legacy_store.as_deref(),
-        Some("~/Library/Application Support/ableton-timer/store.json")
-    );
     assert_eq!(view.patterns.lines().count(), 3);
     assert!(!view.can_cancel);
     assert_eq!(view.problem, None);
@@ -135,13 +131,11 @@ fn lines_are_trimmed_and_blank_ones_dropped() {
         "\n{name} v{version}.wav \n".to_owned(),
         &store,
     );
-    form.edit_field(SettingsField::LegacyStore, "  ".to_owned(), &store);
     form.save(&store).unwrap();
     let saved = store.file.borrow().clone().unwrap();
     assert_eq!(saved.vault_root, "/v");
     assert_eq!(saved.categories.in_progress, ["wip", "ideas"]);
     assert_eq!(saved.bounce_patterns, ["{name} v{version}.wav"]);
-    assert_eq!(saved.legacy_store, None, "a blank import path means none");
 }
 
 #[test]
@@ -160,8 +154,12 @@ fn a_chosen_path_under_home_is_written_with_a_tilde() {
     );
     form.choose(SettingsField::Vault, Path::new("/Volumes/Music"), &store);
     assert_eq!(form.view(&store).vault, "/Volumes/Music");
-    form.edit_field(SettingsField::LegacyStore, String::new(), &store);
-    assert_eq!(form.chosen_path(SettingsField::LegacyStore, &store), None);
+    form.edit_field(SettingsField::Vault, " ".to_owned(), &store);
+    assert_eq!(
+        form.chosen_path(SettingsField::Vault, &store),
+        None,
+        "blank"
+    );
 }
 
 #[test]
@@ -186,8 +184,8 @@ fn failures_on_disk_are_shown_and_the_form_stays() {
     );
     assert_eq!(
         form.save(&store)
-            .map(|config| config.legacy_store.is_some()),
-        Some(true)
+            .map(|config| config.layout.root().to_owned()),
+        Some(DEFAULT_VAULT.into())
     );
 }
 
@@ -227,18 +225,12 @@ fn launch_opens_the_app_only_with_a_usable_config() {
         Some("config /app/config.json: stage folder /vault/__in_progress does not exist")
     );
     assert_eq!(view.vault, "/vault", "the form keeps what was read");
-    assert_eq!(
-        view.legacy_store.as_deref(),
-        Some("~/Library/Application Support/ableton-timer/store.json"),
-        "there may be no journal yet, so the import is shown"
-    );
 }
 
 fn start_app(config: Config) -> App {
     App::start(
         config.layout,
         adapters(FakeScanner::default(), FakeStore::default()),
-        || Ok(None),
     )
     .unwrap()
 }
@@ -250,7 +242,6 @@ fn app_with(store: &FakeConfigStore) -> App {
             config: Box::new(store.clone()),
             ..adapters(FakeScanner::default(), FakeStore::default())
         },
-        || Ok(None),
     )
     .unwrap()
 }
@@ -261,19 +252,14 @@ fn edit(app: &mut App, field: SettingsField, text: &str) {
 }
 
 #[test]
-fn saved_settings_apply_at_once_and_keep_what_the_form_does_not_show() {
+fn saved_settings_apply_at_once() {
     let store = FakeConfigStore::over_vault();
-    let legacy = store.file.borrow().as_ref().unwrap().legacy_store.clone();
     store.folders.borrow_mut().insert("/vault/__ideas".into());
     let mut app = app_with(&store);
     app.open_settings();
     let (form, config_store) = app.settings().unwrap();
     let view = form.view(config_store);
     assert_eq!((view.title, view.can_cancel), ("Settings", true));
-    assert_eq!(
-        view.legacy_store, None,
-        "the import is not offered after first run"
-    );
 
     edit(
         &mut app,
@@ -289,7 +275,6 @@ fn saved_settings_apply_at_once_and_keep_what_the_form_does_not_show() {
     );
     let saved = store.file.borrow().clone().unwrap();
     assert_eq!(saved.categories.in_progress, ["__in_progress", "__ideas"]);
-    assert_eq!(saved.legacy_store, legacy, "kept although not shown");
 }
 
 #[test]

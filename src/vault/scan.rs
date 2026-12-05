@@ -7,11 +7,11 @@
 
 use std::fs::{self, DirEntry};
 use std::io;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use jiff::Timestamp;
 
-use super::{MARKER_FILE, ProjectScanner, Scan, ScanProblem};
+use super::{MARKER_FILE, OLD_MARKER_FILE, ProjectScanner, Scan, ScanProblem};
 use crate::domain::bounce::{Bounce, BouncePattern, bounce_version};
 use crate::domain::category::{Category, Layout};
 use crate::domain::ids::ProjectId;
@@ -143,14 +143,46 @@ fn read_contents(folder: &Path, patterns: &[BouncePattern]) -> Result<Contents, 
 }
 
 fn read_or_create_marker(folder: &Path) -> Result<ProjectId, ScanProblem> {
-    let path = folder.join(MARKER_FILE);
+    let (path, old) = marker_path(folder)?;
     match fs::read_to_string(&path) {
         Ok(text) if !text.trim().is_empty() => {
             ProjectId::parse(&text).map_err(|source| ScanProblem::InvalidMarker { path, source })
         }
-        Ok(_) => create_marker(&path),
-        Err(error) if error.kind() == io::ErrorKind::NotFound => create_marker(&path),
+        // A new marker is never written under the earlier name.
+        Ok(_) if !old => create_marker(&path),
+        Err(error) if !old && error.kind() == io::ErrorKind::NotFound => create_marker(&path),
+        Ok(_) => Err(io_problem(
+            "empty marker",
+            &path,
+            io::Error::from(io::ErrorKind::InvalidData),
+        )),
         Err(source) => Err(io_problem("cannot read marker", &path, source)),
+    }
+}
+
+/// The file holding the folder's ID, and whether it is under the marker's earlier name. A folder with
+/// only the earlier name has it renamed, so the ID (and the time and notes tied to it) stays; when
+/// the folder cannot be written (a locked drive), the ID is read where it is. With both names, the
+/// current one counts and the old one is left alone.
+fn marker_path(folder: &Path) -> Result<(PathBuf, bool), ScanProblem> {
+    let marker = folder.join(MARKER_FILE);
+    let old = folder.join(OLD_MARKER_FILE);
+    if marker.symlink_metadata().is_ok() || old.symlink_metadata().is_err() {
+        return Ok((marker, false));
+    }
+    match fs::rename(&old, &marker) {
+        Ok(()) => Ok((marker, false)),
+        Err(error)
+            if matches!(
+                error.kind(),
+                io::ErrorKind::PermissionDenied | io::ErrorKind::ReadOnlyFilesystem
+            ) =>
+        {
+            Ok((old, true))
+        }
+        // Another instance scanning the same vault renamed it first.
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok((marker, false)),
+        Err(source) => Err(io_problem("cannot rename marker", &old, source)),
     }
 }
 
@@ -240,11 +272,7 @@ mod tests {
     fn existing_marker_is_reused() {
         let vault = vault();
         add_file(&vault, "wip/a Project/a.als", "");
-        add_file(
-            &vault,
-            "wip/a Project/.ableton-timer-id",
-            &format!("{ID}\n"),
-        );
+        add_file(&vault, "wip/a Project/.tune_journal-id", &format!("{ID}\n"));
         let scan = FsScanner.scan(&vault.layout);
         assert_eq!(scan.projects[0].id, ProjectId::parse(ID).unwrap());
     }
@@ -255,9 +283,103 @@ mod tests {
         let vault = vault();
         add_file(&vault, "wip/a Project/a.als", "");
         let first = FsScanner.scan(&vault.layout).projects[0].id;
-        let marker = vault.dir.path().join("wip/a Project/.ableton-timer-id");
+        let marker = vault.dir.path().join("wip/a Project/.tune_journal-id");
         assert_eq!(fs::read_to_string(marker).unwrap(), format!("{first}\n"));
         assert_eq!(FsScanner.scan(&vault.layout).projects[0].id, first);
+    }
+
+    #[test]
+    #[expect(clippy::disallowed_methods, reason = "X3: reads fixture in tempdir")]
+    fn a_marker_under_its_old_name_is_renamed_and_keeps_its_id() {
+        let vault = vault();
+        add_file(&vault, "wip/a Project/a.als", "");
+        add_file(
+            &vault,
+            "wip/a Project/.ableton-timer-id",
+            &format!("{ID}\n"),
+        );
+        let scan = FsScanner.scan(&vault.layout);
+        assert_eq!(scan.projects[0].id, ProjectId::parse(ID).unwrap());
+        let folder = vault.dir.path().join("wip/a Project");
+        assert!(!folder.join(".ableton-timer-id").exists());
+        assert_eq!(
+            fs::read_to_string(folder.join(".tune_journal-id")).unwrap(),
+            format!("{ID}\n")
+        );
+    }
+
+    /// Regression: a folder that cannot be written (a locked drive, mode 0555) could not have its
+    /// old marker renamed, and the project dropped out of the scan.
+    #[test]
+    #[cfg(unix)]
+    #[expect(clippy::disallowed_methods, reason = "X3: fixture in tempdir")]
+    fn an_old_marker_that_cannot_be_renamed_is_read_where_it_is() {
+        use std::os::unix::fs::PermissionsExt;
+        let vault = vault();
+        add_file(&vault, "wip/a Project/a.als", "");
+        add_file(
+            &vault,
+            "wip/a Project/.ableton-timer-id",
+            &format!("{ID}\n"),
+        );
+        let folder = vault.dir.path().join("wip/a Project");
+        fs::set_permissions(&folder, fs::Permissions::from_mode(0o555)).unwrap();
+        let scan = FsScanner.scan(&vault.layout);
+        fs::set_permissions(&folder, fs::Permissions::from_mode(0o755)).unwrap();
+        assert_eq!(scan.problems.len(), 0, "{:?}", scan.problems);
+        assert_eq!(scan.projects[0].id, ProjectId::parse(ID).unwrap());
+        assert!(!folder.join(".tune_journal-id").exists(), "nothing written");
+    }
+
+    /// Regression: two instances on one vault (a trial copy next to the app) both saw only the old
+    /// marker; the second rename found it gone, and that scan dropped the project.
+    #[test]
+    fn two_scans_renaming_the_same_old_marker_both_list_the_project() {
+        for _ in 0..300 {
+            let vault = vault();
+            add_file(&vault, "wip/a Project/a.als", "");
+            add_file(
+                &vault,
+                "wip/a Project/.ableton-timer-id",
+                &format!("{ID}\n"),
+            );
+            let barrier = std::sync::Barrier::new(2);
+            let scans: Vec<Scan> = std::thread::scope(|scope| {
+                let scan = || {
+                    barrier.wait();
+                    FsScanner.scan(&vault.layout)
+                };
+                let first = scope.spawn(scan);
+                let second = scope.spawn(scan);
+                vec![first.join().unwrap(), second.join().unwrap()]
+            });
+            for scan in scans {
+                assert_eq!(scan.problems.len(), 0, "{:?}", scan.problems);
+                assert_eq!(scan.projects[0].id, ProjectId::parse(ID).unwrap());
+            }
+        }
+    }
+
+    #[test]
+    #[expect(clippy::disallowed_methods, reason = "X3: reads fixture in tempdir")]
+    fn with_both_markers_the_current_one_counts() {
+        let vault = vault();
+        add_file(&vault, "wip/a Project/a.als", "");
+        add_file(&vault, "wip/a Project/.tune_journal-id", &format!("{ID}\n"));
+        add_file(
+            &vault,
+            "wip/a Project/.ableton-timer-id",
+            "00000000-0000-0000-0000-000000000001\n",
+        );
+        let scan = FsScanner.scan(&vault.layout);
+        assert_eq!(scan.projects[0].id, ProjectId::parse(ID).unwrap());
+        assert!(
+            vault
+                .dir
+                .path()
+                .join("wip/a Project/.ableton-timer-id")
+                .exists()
+        );
     }
 
     #[test]
@@ -291,7 +413,7 @@ mod tests {
     fn invalid_marker_skips_that_project_and_keeps_scanning() {
         let vault = vault();
         add_file(&vault, "wip/a Project/a.als", "");
-        add_file(&vault, "wip/a Project/.ableton-timer-id", "garbage");
+        add_file(&vault, "wip/a Project/.tune_journal-id", "garbage");
         add_file(&vault, "wip/b Project/b.als", "");
         let scan = FsScanner.scan(&vault.layout);
         assert_eq!(

@@ -14,7 +14,7 @@ pub use timer::{Interval, Recovered, Timer, TimerError};
 
 use super::ids::{ProjectId, Seconds};
 
-/// Persisted state for every project the app has seen or imported. Projects no longer found on disk
+/// Persisted state for every project the app has seen. Projects no longer found on disk
 /// stay, so their time is not lost when a folder leaves the scanned stage folders.
 ///
 /// Unknown fields are refused, not ignored: a build that dropped fields it does not know would lose
@@ -35,7 +35,7 @@ pub struct Journal {
 pub struct ProjectRecord {
     /// Where the project folder was last seen.
     pub last_path: PathBuf,
-    /// Time carried over from `ableton-timer`.
+    /// Time from before intervals were kept, carried over as a total.
     #[serde(default)]
     pub imported_seconds: Seconds,
     /// Time worked with this app's timer, one span per start (or resume) to pause (or stop).
@@ -44,7 +44,7 @@ pub struct ProjectRecord {
 }
 
 impl ProjectRecord {
-    /// A project seen at `last_path`, with `imported_seconds` from `ableton-timer` and no intervals.
+    /// A project seen at `last_path`, with `imported_seconds` of earlier time and no intervals.
     pub fn new(last_path: PathBuf, imported_seconds: Seconds) -> Self {
         Self {
             last_path,
@@ -53,7 +53,7 @@ impl ProjectRecord {
         }
     }
 
-    /// Its time: imported plus every closed interval (not a running span).
+    /// Its time: earlier time plus every closed interval (not a running span).
     fn time_spent(&self) -> Seconds {
         self.imported_seconds + timer::whole_seconds(self.worked())
     }
@@ -81,7 +81,7 @@ impl Journal {
         Self::from_records([])
     }
 
-    /// A journal holding the given records, e.g. from an `ableton-timer` import.
+    /// A journal holding the given records.
     pub fn from_records(records: impl IntoIterator<Item = (ProjectId, ProjectRecord)>) -> Self {
         Self {
             version: Self::VERSION,
@@ -107,7 +107,7 @@ impl Journal {
         }
     }
 
-    /// Time spent on a project, imported plus closed intervals; zero for an unknown one. A running
+    /// Time spent on a project, earlier time plus closed intervals; zero for an unknown one. A running
     /// timer's open span is not included: see [`Journal::running_seconds`].
     pub fn time_spent(&self, id: ProjectId) -> Seconds {
         self.projects

@@ -185,7 +185,7 @@ fn start_refused(project: &Project) -> Option<String> {
     project
         .issue
         .as_ref()
-        .map(|_| "It is a copied project: delete one copy's .ableton-timer-id first.".to_owned())
+        .map(|_| "It is a copied project: delete one copy's .tune_journal-id first.".to_owned())
 }
 
 #[cfg(test)]
@@ -211,7 +211,7 @@ mod tests {
         scanner: FakeScanner,
     }
 
-    /// Projects `a` and `b` (an hour each, from `ableton-timer`) with `journal` saved before the app
+    /// Projects `a` and `b` (an hour each from before intervals) with `journal` saved before the app
     /// starts; `a` selected.
     fn fixture_with(journal: Option<Journal>) -> Fixture {
         let scanner = FakeScanner::default();
@@ -225,7 +225,7 @@ mod tests {
             clock: Box::new(clock.clone()),
             ..adapters(scanner.clone(), store.clone())
         };
-        let mut app = App::start(layout(), adapters, || Ok(None)).unwrap();
+        let mut app = App::start(layout(), adapters).unwrap();
         app.select(A.into());
         Fixture {
             app,

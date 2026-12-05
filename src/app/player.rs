@@ -238,7 +238,7 @@ mod tests {
             player: Box::new(player.clone()),
             ..adapters(scanner.clone(), FakeStore::default())
         };
-        let mut app = App::start(layout(), adapters, || Ok(None)).unwrap();
+        let mut app = App::start(layout(), adapters).unwrap();
         app.select(A.into());
         (app, player, scanner)
     }

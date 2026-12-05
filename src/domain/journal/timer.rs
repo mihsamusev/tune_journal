@@ -242,7 +242,7 @@ mod tests {
         ProjectId::parse(&uuid::Uuid::from_u128(n).to_string()).unwrap()
     }
 
-    /// Projects 1 and 2 with an hour imported each.
+    /// Projects 1 and 2 with an hour of earlier time each.
     fn journal() -> Journal {
         Journal::from_records([1, 2].map(|n| {
             (

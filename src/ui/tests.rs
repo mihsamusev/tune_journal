@@ -23,15 +23,15 @@ use crate::vault::ProjectScanner;
 const DEC_3_2025_14_02: i64 = 1_764_770_520;
 const DAY: i64 = 86_400;
 
-/// Time carried over from `ableton-timer`, per project number.
-fn imported(seconds: &[(u128, u64)]) -> Journal {
+/// A journal with time from before intervals were kept, per project number.
+fn earlier(seconds: &[(u128, u64)]) -> Journal {
     Journal::from_records(seconds.iter().map(|(n, seconds)| {
         let record = ProjectRecord::new("/old".into(), Seconds::new(*seconds));
         (id(*n), record)
     }))
 }
 
-/// A small vault: two projects in progress, one released, with imported time.
+/// A small vault: two projects in progress, one released.
 fn sample_scanner() -> FakeScanner {
     let scanner = FakeScanner::default();
     scanner.0.borrow_mut().extend([
@@ -84,10 +84,17 @@ fn app_with_notes(notes: &FakeNotes) -> App {
     })
 }
 
+/// The app over `adapters`, with the sample journal's times in place of their store.
 fn start(adapters: Adapters) -> App {
-    App::start(layout(), adapters, || {
-        Ok(Some(imported(&[(1, 45_600), (2, 15_300), (3, 111_720)])))
-    })
+    let store = FakeStore::default();
+    *store.saved.borrow_mut() = Some(earlier(&[(1, 45_600), (2, 15_300), (3, 111_720)]));
+    App::start(
+        layout(),
+        Adapters {
+            store: Box::new(store),
+            ..adapters
+        },
+    )
     .unwrap()
 }
 

@@ -88,7 +88,7 @@ mod tests {
             clock: Box::new(clock.clone()),
             ..adapters(scanner.clone(), FakeStore::default())
         };
-        let mut app = App::start(layout(), adapters, || Ok(None)).unwrap();
+        let mut app = App::start(layout(), adapters).unwrap();
         app.select(A.into());
         (app, probe, clock, scanner)
     }

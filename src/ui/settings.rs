@@ -107,6 +107,11 @@ fn form(
         if view.can_cancel && ui.button("Cancel").clicked() {
             action = Some(Action::Cancel);
         }
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            ui.label(
+                RichText::new(format!("tune_journal {}", view.version)).color(palette::TEXT_DIM),
+            );
+        });
     });
     action
 }
@@ -118,7 +123,7 @@ fn fields(
     view: &SettingsView,
 ) {
     section(ui, "Vault");
-    path_field(ui, form, store, view, SettingsField::Vault, Pick::Folder);
+    path_field(ui, form, store, view, SettingsField::Vault);
     hint(ui, "The folder that holds the stage folders below.");
     ui.add_space(12.0);
 
@@ -159,23 +164,6 @@ fn fields(
         true,
     );
     field_error(ui, view, SettingsField::Patterns);
-
-    if view.legacy_store.is_some() {
-        ui.add_space(12.0);
-        section(ui, "Import from ableton-timer");
-        path_field(
-            ui,
-            form,
-            store,
-            view,
-            SettingsField::LegacyStore,
-            Pick::File,
-        );
-        hint(
-            ui,
-            "Optional: its store.json. Its times are imported once, when there is no journal yet.",
-        );
-    }
 }
 
 fn section(ui: &mut egui::Ui, title: &str) {
@@ -195,35 +183,23 @@ fn field_error(ui: &mut egui::Ui, view: &SettingsView, field: SettingsField) {
     }
 }
 
-/// What the Choose… button picks.
-#[derive(Debug, Clone, Copy)]
-enum Pick {
-    Folder,
-    File,
-}
-
-/// A one-line path, a Choose… button for the system dialog, and its problem under it.
+/// A one-line folder path, a Choose… button for the system dialog, and its problem under it.
 fn path_field(
     ui: &mut egui::Ui,
     form: &mut SettingsForm,
     store: &dyn ConfigStore,
     view: &SettingsView,
     field: SettingsField,
-    pick: Pick,
 ) {
     let (name, text) = match field {
         SettingsField::Vault => ("Vault folder", view.vault.as_str()),
-        SettingsField::LegacyStore => (
-            "ableton-timer store",
-            view.legacy_store.as_deref().unwrap_or_default(),
-        ),
         SettingsField::Folders(_) | SettingsField::Patterns => return,
     };
     ui.horizontal(|ui| {
         let label = ui.label(name);
         text_field(ui, form, store, field, text, label.id, false);
         if ui.button("Choose…").clicked() {
-            choose(form, store, field, pick);
+            choose(form, store, field);
         }
     });
     field_error(ui, view, field);
@@ -250,24 +226,14 @@ fn text_field(
     }
 }
 
-/// Opens the macOS dialog where the field points (or its folder, for a file), and fills the field
-/// with what is chosen. Blocks the frame while the dialog is open, as a sheet would.
-fn choose(form: &mut SettingsForm, store: &dyn ConfigStore, field: SettingsField, pick: Pick) {
+/// Opens the macOS folder dialog where the field points, and fills the field with what is chosen.
+/// Blocks the frame while the dialog is open, as a sheet would.
+fn choose(form: &mut SettingsForm, store: &dyn ConfigStore, field: SettingsField) {
     let mut dialog = rfd::FileDialog::new();
-    if let Some(path) = form.chosen_path(field, store) {
-        let folder = match pick {
-            Pick::Folder => Some(path.as_path()),
-            Pick::File => path.parent(),
-        };
-        if let Some(folder) = folder {
-            dialog = dialog.set_directory(folder);
-        }
+    if let Some(folder) = form.chosen_path(field, store) {
+        dialog = dialog.set_directory(folder);
     }
-    let chosen = match pick {
-        Pick::Folder => dialog.pick_folder(),
-        Pick::File => dialog.add_filter("JSON", &["json"]).pick_file(),
-    };
-    if let Some(path) = chosen {
+    if let Some(path) = dialog.pick_folder() {
         form.choose(field, &path, store);
     }
 }
