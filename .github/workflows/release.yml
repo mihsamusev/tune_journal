@@ -13,7 +13,7 @@ permissions:
 jobs:
   release:
     name: build and publish
-    runs-on: macos-14
+    runs-on: macos-15
     steps:
       # The token can write to the repo: keep it out of .git/config, where build scripts of
       # dependencies could read it. Only the publish step gets it.
