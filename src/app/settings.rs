@@ -50,6 +50,7 @@ pub struct SettingsForm {
 /// Each category's stage folders as typed, one per line.
 #[derive(Debug, Default)]
 struct FolderTexts {
+    raw_ideas: String,
     in_progress: String,
     done: String,
     released: String,
@@ -58,6 +59,7 @@ struct FolderTexts {
 impl FolderTexts {
     fn of(&self, category: Category) -> &String {
         match category {
+            Category::RawIdeas => &self.raw_ideas,
             Category::InProgress => &self.in_progress,
             Category::Done => &self.done,
             Category::Released => &self.released,
@@ -66,6 +68,7 @@ impl FolderTexts {
 
     fn of_mut(&mut self, category: Category) -> &mut String {
         match category {
+            Category::RawIdeas => &mut self.raw_ideas,
             Category::InProgress => &mut self.in_progress,
             Category::Done => &mut self.done,
             Category::Released => &mut self.released,
@@ -126,7 +129,8 @@ impl SettingsForm {
 
     /// The config cannot be used: the form starts from what could be read and says why.
     pub fn fix(file: ConfigFile, problem: &dyn std::error::Error, store: &dyn ConfigStore) -> Self {
-        Self::new(Mode::Fix, file, Some(error_chain(problem)), store)
+        let (file, problem) = explained(file, problem);
+        Self::new(Mode::Fix, file, Some(problem), store)
     }
 
     /// The running app's config, to change.
@@ -139,6 +143,7 @@ impl SettingsForm {
             mode,
             vault: file.vault_root.clone(),
             folders: FolderTexts {
+                raw_ideas: file.categories.raw_ideas.join("\n"),
                 in_progress: file.categories.in_progress.join("\n"),
                 done: file.categories.done.join("\n"),
                 released: file.categories.released.join("\n"),
@@ -395,6 +400,15 @@ impl Launch {
     }
 }
 
+/// An unusable config and what the form says about it. A config from before Raw ideas existed gets
+/// its folder filled in, and the form says that instead of the error it would otherwise show.
+fn explained(mut file: ConfigFile, problem: &dyn std::error::Error) -> (ConfigFile, String) {
+    let problem = file
+        .suggest_raw_ideas()
+        .unwrap_or_else(|| error_chain(problem));
+    (file, problem)
+}
+
 impl App {
     /// Opens the settings form on the config as the file holds it now (it may have been edited by
     /// hand since startup).
@@ -404,8 +418,9 @@ impl App {
             Loaded::Ready { file, .. } => SettingsForm::edit(file, store),
             Loaded::Missing => SettingsForm::edit(ConfigFile::default(), store),
             Loaded::Unusable { file, problem } => {
+                let (file, problem) = explained(file, &problem);
                 let mut form = SettingsForm::edit(file, store);
-                form.problem = Some(error_chain(&problem));
+                form.problem = Some(problem);
                 form
             }
         };

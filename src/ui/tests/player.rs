@@ -82,10 +82,11 @@ fn the_header_shows_what_plays_from_another_project_and_pauses_it() {
         0,
         "no bar under summoner's bounces"
     );
-    // Its name is in the header, above the list where it also is.
+    // Its name is in the header's second row, by the filter, above the list where it also is.
+    let row = harness.get_by_label("Filter").rect().center().y;
     let in_header = harness
         .query_all_by_label("orc clouds")
-        .filter(|node| node.rect().top() < 40.0)
+        .filter(|node| (node.rect().center().y - row).abs() < 4.0)
         .count();
     assert_eq!(in_header, 1);
     harness.get_by_label("Pause").click();

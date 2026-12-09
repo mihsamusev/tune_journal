@@ -13,7 +13,8 @@ fn empty() -> FakeConfigStore {
 
 fn defaults_present(store: &FakeConfigStore) {
     store.folders.borrow_mut().extend(
-        ["__in_progress", "__done", "__released"].map(|name| Path::new(DEFAULT_VAULT).join(name)),
+        ["__raw_ideas", "__in_progress", "__done", "__released"]
+            .map(|name| Path::new(DEFAULT_VAULT).join(name)),
     );
 }
 
@@ -36,6 +37,7 @@ fn missing_folders_block_save_until_they_are_created() {
     assert_eq!(
         view.missing,
         [
+            "~/Music/Ableton/Projects/__raw_ideas",
             "~/Music/Ableton/Projects/__in_progress",
             "~/Music/Ableton/Projects/__done",
             "~/Music/Ableton/Projects/__released"
@@ -62,7 +64,7 @@ fn a_folder_removed_after_the_check_is_caught_at_save() {
     assert!(form.view(&store).can_save);
     store.folders.borrow_mut().clear();
     assert_eq!(form.save(&store), None);
-    assert_eq!(form.view(&store).missing.len(), 3);
+    assert_eq!(form.view(&store).missing.len(), 4);
 }
 
 #[test]
@@ -115,10 +117,10 @@ fn each_problem_is_shown_under_its_field() {
 #[test]
 fn lines_are_trimmed_and_blank_ones_dropped() {
     let store = empty();
-    store
-        .folders
-        .borrow_mut()
-        .extend(["wip", "ideas", "__done", "__released"].map(|name| Path::new("/v").join(name)));
+    store.folders.borrow_mut().extend(
+        ["__raw_ideas", "wip", "ideas", "__done", "__released"]
+            .map(|name| Path::new("/v").join(name)),
+    );
     let mut form = SettingsForm::first_run(&store);
     form.edit_field(SettingsField::Vault, " /v ".to_owned(), &store);
     form.edit_field(
@@ -171,9 +173,9 @@ fn failures_on_disk_are_shown_and_the_form_stays() {
     let view = form.view(&store);
     assert_eq!(
         view.disk_error.as_deref(),
-        Some("cannot use folder /Users/me/Music/Ableton/Projects/__in_progress: disk full")
+        Some("cannot use folder /Users/me/Music/Ableton/Projects/__raw_ideas: disk full")
     );
-    assert_eq!(view.missing.len(), 3);
+    assert_eq!(view.missing.len(), 4);
 
     form.create_missing(&store);
     store.fail_next.set(true);
@@ -222,9 +224,126 @@ fn launch_opens_the_app_only_with_a_usable_config() {
     assert_eq!(view.title, "Fix the settings");
     assert_eq!(
         view.problem.as_deref(),
-        Some("config /app/config.json: stage folder /vault/__in_progress does not exist")
+        Some("config /app/config.json: stage folder /vault/__raw_ideas does not exist")
     );
     assert_eq!(view.vault, "/vault", "the form keeps what was read");
+}
+
+/// A config from before Raw ideas, with `__raw_ideas` under In progress (as the first ones were).
+fn before_raw_ideas() -> FakeConfigStore {
+    let store = FakeConfigStore::over_vault();
+    let mut guard = store.file.borrow_mut();
+    let file = guard.as_mut().unwrap();
+    file.categories.raw_ideas.clear();
+    file.categories.in_progress.push("__raw_ideas".to_owned());
+    drop(guard);
+    store
+}
+
+#[test]
+fn a_config_from_before_raw_ideas_opens_the_form_with_its_folder_moved() {
+    let store = before_raw_ideas();
+    let launch = Launch::from_config(Box::new(store.clone()), |config| {
+        Ok::<_, ()>(start_app(config))
+    })
+    .unwrap();
+    let Launch::Setup(mut setup) = launch else {
+        panic!("the app opened with no Raw ideas folder");
+    };
+    let view = setup.form.view(&*setup.store);
+    assert_eq!(view.title, "Fix the settings");
+    assert!(
+        view.problem
+            .as_deref()
+            .unwrap()
+            .starts_with("Raw ideas lists no folder"),
+        "{:?}",
+        view.problem
+    );
+    let folders = |category| {
+        view.folders
+            .iter()
+            .find(|(listed, ..)| *listed == category)
+            .map(|(.., text)| text.clone())
+    };
+    assert_eq!(folders(Category::RawIdeas).as_deref(), Some("__raw_ideas"));
+    assert_eq!(
+        folders(Category::InProgress).as_deref(),
+        Some("__in_progress")
+    );
+    assert_eq!(store.saves.get(), 0, "nothing written before Save");
+
+    let config = setup.form.save(&*setup.store).unwrap();
+    assert_eq!(
+        config.layout.move_target(Category::RawIdeas),
+        Some("/vault/__raw_ideas".into())
+    );
+    let saved = store.file.borrow().clone().unwrap();
+    assert_eq!(saved.categories.raw_ideas, ["__raw_ideas"]);
+    assert_eq!(saved.categories.in_progress, ["__in_progress"]);
+}
+
+#[test]
+fn settings_opened_on_a_config_from_before_raw_ideas_suggest_its_folder() {
+    let store = before_raw_ideas();
+    let mut app = app_with(&store);
+    app.open_settings();
+    let (form, config_store) = app.settings().unwrap();
+    let view = form.view(config_store);
+    assert!(view.can_save, "{:?}", view.error);
+    assert!(view.problem.unwrap().contains("taken from In progress"));
+}
+
+/// The form a launch on `store` opens.
+fn launch_form(store: &FakeConfigStore) -> SettingsView {
+    let launch = Launch::from_config(Box::new(store.clone()), |config| {
+        Ok::<_, ()>(start_app(config))
+    })
+    .unwrap();
+    let Launch::Setup(setup) = launch else {
+        panic!("the app opened");
+    };
+    setup.form.view(&*setup.store)
+}
+
+#[test]
+fn a_problem_left_after_the_raw_ideas_suggestion_is_shown_under_its_field() {
+    let store = before_raw_ideas();
+    store
+        .file
+        .borrow_mut()
+        .as_mut()
+        .unwrap()
+        .categories
+        .in_progress = vec!["__raw_ideas".into()];
+    let view = launch_form(&store);
+    assert_eq!(
+        view.error,
+        Some((
+            Some(SettingsField::Folders(Category::InProgress)),
+            "category \"in_progress\" lists no folder".to_owned()
+        ))
+    );
+    assert!(!view.can_save);
+}
+
+#[test]
+fn a_raw_ideas_folder_missing_on_disk_is_offered_for_creation() {
+    let store = before_raw_ideas();
+    store
+        .folders
+        .borrow_mut()
+        .remove(Path::new("/vault/__raw_ideas"));
+    let launch =
+        Launch::from_config(Box::new(store), |config| Ok::<_, ()>(start_app(config))).unwrap();
+    let Launch::Setup(mut setup) = launch else {
+        panic!("the app opened");
+    };
+    let view = setup.form.view(&*setup.store);
+    assert_eq!(view.missing, ["/vault/__raw_ideas"]);
+    assert!(!view.can_save);
+    setup.form.create_missing(&*setup.store);
+    assert!(setup.form.view(&*setup.store).can_save);
 }
 
 fn start_app(config: Config) -> App {
@@ -270,7 +389,7 @@ fn saved_settings_apply_at_once() {
     assert!(app.settings().is_none(), "the form closes");
     assert_eq!(
         app.layout.stage_paths().count(),
-        4,
+        5,
         "the app scans the new folder"
     );
     let saved = store.file.borrow().clone().unwrap();

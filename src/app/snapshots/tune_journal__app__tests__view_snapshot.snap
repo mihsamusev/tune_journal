@@ -12,6 +12,13 @@ ListView {
         },
         TabView {
             category: Some(
+                RawIdeas,
+            ),
+            label: "Raw ideas 0",
+            active: false,
+        },
+        TabView {
+            category: Some(
                 InProgress,
             ),
             label: "In progress 1",
@@ -133,6 +140,7 @@ ListView {
             },
             open_in_live: None,
             move_to: [
+                RawIdeas,
                 Done,
                 Released,
             ],

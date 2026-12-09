@@ -444,6 +444,7 @@ fn a_close_held_up_by_the_note_shows_it_from_labels_mode() {
 #[cfg(target_os = "macos")]
 mod images;
 
+mod header;
 mod labels;
 mod live;
 mod markdown;

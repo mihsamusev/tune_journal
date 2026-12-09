@@ -121,6 +121,7 @@ mod tests {
         Layout::new(
             "/vault".into(),
             &[
+                (Category::RawIdeas, vec!["__raw_ideas".into()]),
                 (
                     Category::InProgress,
                     vec!["__in_progress".into(), "__ideas".into()],
@@ -139,6 +140,10 @@ mod tests {
             (
                 Category::Done,
                 Some(PathBuf::from("/vault/__done/ orc clouds Project")),
+            ),
+            (
+                Category::RawIdeas,
+                Some(PathBuf::from("/vault/__raw_ideas/ orc clouds Project")),
             ),
             (Category::InProgress, None),
         ];

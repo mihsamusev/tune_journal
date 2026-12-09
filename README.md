@@ -52,8 +52,8 @@ it.
 references never break.
 ![Live running](tests/snapshots/live_running_with_the_project_loaded.png)
 
-**Move and rename.** Move a project to another stage, or rename its folder, from the detail pane;
-a taken name is refused.
+**Move and rename.** Move a project to another stage (Raw ideas, In progress, Done, Released), or
+rename its folder, from the detail pane; a taken name is refused.
 ![Renaming](tests/snapshots/renaming_to_a_taken_name.png)
 
 **Labels.** Group projects into releases: make, rename and delete labels in Labels mode, order each

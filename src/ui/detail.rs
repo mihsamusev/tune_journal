@@ -176,8 +176,9 @@ fn timer(ui: &mut egui::Ui, app: &mut App, detail: &DetailView) {
 }
 
 /// "Move to" and a button per other category; disabled, with the reason on hover, when refused.
+/// The buttons wrap when the pane is too narrow for them all.
 fn move_to(ui: &mut egui::Ui, app: &mut App, detail: &DetailView) {
-    ui.horizontal(|ui| {
+    ui.horizontal_wrapped(|ui| {
         ui.label(RichText::new("Move to").color(palette::TEXT_DIM));
         ui.add_enabled_ui(detail.relocation_refused.is_none(), |ui| {
             for category in &detail.move_to {

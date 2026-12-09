@@ -263,7 +263,10 @@ mod tests {
     #[test]
     fn a_project_can_move_to_each_other_category() {
         let Fixture { app, .. } = fixture();
-        assert_eq!(detail(&app).move_to, [Category::Done, Category::Released]);
+        assert_eq!(
+            detail(&app).move_to,
+            [Category::RawIdeas, Category::Done, Category::Released]
+        );
     }
 
     #[test]
