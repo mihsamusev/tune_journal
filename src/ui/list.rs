@@ -1,13 +1,15 @@
-//! Main window: tabs and filter on top, the project table, the detail pane on the right.
+//! Main window: the mode switch, tabs and filter on top, the project table or the labels, and the
+//! detail pane on the right.
 
 use eframe::egui::{self, Align, Frame, Label, Layout, Margin, Panel, RichText, Sense, TextEdit};
 use egui_extras::{Column, TableBuilder};
 
-use super::{detail, icons, palette, settings, shortcuts};
-use crate::app::{App, ListView, LiveView, RowView};
+use super::{detail, icons, labels, palette, settings, shortcuts};
+use crate::app::{App, ListView, LiveView, Mode, RowView};
 use crate::domain::listing::{SortColumn, SortDirection};
 
-const ROW_HEIGHT: f32 = 22.0;
+/// Height of a list row, and of the header.
+pub const ROW_HEIGHT: f32 = 22.0;
 
 /// Draws the whole window for `view`, sending clicks to `app`.
 /// `scroll_to_selection` brings the selected row into view (it was moved by a key).
@@ -26,9 +28,15 @@ pub fn show(ui: &mut egui::Ui, app: &mut App, view: &ListView, scroll_to_selecti
                 .inner_margin(Margin::same(6)),
         )
         .show(ui, |ui| footer(ui, app, view));
-    Panel::right("detail")
+    // Each mode has its own pane, so each keeps its width: a tracklist needs more room than a
+    // project's fields, and the labels list less than the project list.
+    let (pane, width) = match view.mode() {
+        Mode::Projects => ("detail", 340.0),
+        Mode::Labels => ("label_detail", 480.0),
+    };
+    Panel::right(pane)
         .resizable(true)
-        .default_size(340.0)
+        .default_size(width)
         .min_size(300.0)
         .frame(
             Frame::new()
@@ -37,7 +45,14 @@ pub fn show(ui: &mut egui::Ui, app: &mut App, view: &ListView, scroll_to_selecti
         )
         .show(ui, |ui| {
             // Many sets and bounces must not push the notes off the window.
-            egui::ScrollArea::vertical().show(ui, |ui| detail::show(ui, app, view));
+            let scroll = egui::ScrollArea::vertical();
+            match &view.labels {
+                // Filling the pane keeps its width: the tracklist's names take what is there.
+                Some(labels_view) => scroll
+                    .auto_shrink([false, true])
+                    .show(ui, |ui| labels::detail(ui, app, labels_view)),
+                None => scroll.show(ui, |ui| detail::show(ui, app, view)),
+            };
         });
     egui::CentralPanel::default_margins()
         .frame(
@@ -45,15 +60,36 @@ pub fn show(ui: &mut egui::Ui, app: &mut App, view: &ListView, scroll_to_selecti
                 .fill(palette::SURFACE)
                 .inner_margin(Margin::same(6)),
         )
-        .show(ui, |ui| table(ui, app, view, scroll_to_selection));
+        .show(ui, |ui| match &view.labels {
+            Some(labels_view) => labels::table(ui, app, labels_view, scroll_to_selection),
+            None => table(ui, app, view, scroll_to_selection),
+        });
+    if let Some(labels_view) = &view.labels {
+        labels::delete_dialog(ui, app, labels_view);
+    }
     settings::dialog(ui, app);
 }
 
 fn toolbar(ui: &mut egui::Ui, app: &mut App, view: &ListView) {
     ui.horizontal(|ui| {
-        for tab in &view.tabs {
-            if ui.selectable_label(tab.active, &tab.label).clicked() {
-                app.show_category(tab.category);
+        for (mode, title) in [(Mode::Projects, "Projects"), (Mode::Labels, "Labels")] {
+            if ui.selectable_label(view.mode() == mode, title).clicked() {
+                app.show_mode(mode);
+            }
+        }
+        ui.separator();
+        match view.mode() {
+            Mode::Projects => {
+                for tab in &view.tabs {
+                    if ui.selectable_label(tab.active, &tab.label).clicked() {
+                        app.show_category(tab.category);
+                    }
+                }
+            }
+            Mode::Labels => {
+                if ui.button("New label").clicked() {
+                    app.start_new_label();
+                }
             }
         }
         if let Some(timer) = &view.timer {
@@ -106,7 +142,10 @@ fn toolbar(ui: &mut egui::Ui, app: &mut App, view: &ListView) {
             }
             let mut text = app.filter_text().to_owned();
             let edit = TextEdit::singleline(&mut text)
-                .hint_text("name or label")
+                .hint_text(match view.mode() {
+                    Mode::Projects => "name or label",
+                    Mode::Labels => "label",
+                })
                 .desired_width(200.0);
             // Right-to-left: the field is added first so its label lands to its left.
             let field = ui.add(edit);
@@ -145,7 +184,11 @@ fn footer(ui: &mut egui::Ui, app: &mut App, view: &ListView) {
         });
     }
     ui.horizontal(|ui| {
-        ui.label(RichText::new(&view.footer).color(palette::TEXT_DIM));
+        let footer = view
+            .labels
+            .as_ref()
+            .map_or(&view.footer, |labels_view| &labels_view.footer);
+        ui.label(RichText::new(footer).color(palette::TEXT_DIM));
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             ui.label(RichText::new(shortcuts::HINTS).color(palette::TEXT_DIM.gamma_multiply(0.8)));
         });
@@ -189,7 +232,8 @@ fn table(ui: &mut egui::Ui, app: &mut App, view: &ListView, scroll_to_selection:
         .header(ROW_HEIGHT, |mut header| {
             for (title, column) in columns {
                 header.col(|ui| {
-                    if ui.add(header_label(title, column, view.sort)).clicked() {
+                    let sort = (view.sort.0 == column).then_some(view.sort.1);
+                    if ui.add(header_label(title, sort)).clicked() {
                         clicked_header = Some(column);
                     }
                 });
@@ -215,11 +259,12 @@ fn table(ui: &mut egui::Ui, app: &mut App, view: &ListView, scroll_to_selection:
     }
 }
 
-fn header_label(title: &str, column: SortColumn, sort: (SortColumn, SortDirection)) -> Label {
+/// A column header to click; `sort` is its direction when the list is sorted on it.
+pub fn header_label(title: &str, sort: Option<SortDirection>) -> Label {
     let text = match sort {
-        (sorted, SortDirection::Ascending) if sorted == column => format!("{title} ↑"),
-        (sorted, SortDirection::Descending) if sorted == column => format!("{title} ↓"),
-        (_, SortDirection::Ascending | SortDirection::Descending) => title.to_owned(),
+        Some(SortDirection::Ascending) => format!("{title} ↑"),
+        Some(SortDirection::Descending) => format!("{title} ↓"),
+        None => title.to_owned(),
     };
     Label::new(RichText::new(text).strong()).sense(Sense::click())
 }

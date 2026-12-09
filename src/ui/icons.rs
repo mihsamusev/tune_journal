@@ -1,4 +1,4 @@
-//! Small icon buttons: play, pause, stop, a blue folder, a Live set and a pencil. The icons are drawn with egui
+//! Small icon buttons: play, pause, stop, a blue folder, a Live set, a pencil, arrows and a cross. The icons are drawn with egui
 //! shapes, so they need no font glyphs or image files, look the same on every machine, and copy no
 //! other app's artwork (they only resemble the folder and set file icons people know).
 
@@ -30,6 +30,14 @@ pub enum Icon {
     ResumeTimer,
     /// Stop the timer, keeping its time.
     StopTimer,
+    /// Move a track up its label's tracklist.
+    MoveUp,
+    /// Move a track down its label's tracklist.
+    MoveDown,
+    /// Go to a label's track in Projects mode.
+    ShowProject,
+    /// Take a track off its label.
+    RemoveFromLabel,
 }
 
 impl Icon {
@@ -45,6 +53,10 @@ impl Icon {
             Self::PauseTimer => "Pause timer",
             Self::ResumeTimer => "Resume timer",
             Self::StopTimer => "Stop timer",
+            Self::MoveUp => "Move up",
+            Self::MoveDown => "Move down",
+            Self::ShowProject => "Show project",
+            Self::RemoveFromLabel => "Remove from label",
         }
     }
 }
@@ -139,6 +151,25 @@ fn paint(painter: &Painter, area: Rect, icon: Icon, ink: Color32) {
         }
         Icon::StopTimer => {
             painter.rect_filled(Rect::from_min_max(at(0.1, 0.1), at(0.9, 0.9)), 1.0, ink);
+        }
+        Icon::MoveUp => {
+            let points = vec![at(0.5, 0.15), at(0.95, 0.8), at(0.05, 0.8)];
+            painter.add(Shape::convex_polygon(points, ink, Stroke::NONE));
+        }
+        Icon::MoveDown => {
+            let points = vec![at(0.05, 0.2), at(0.95, 0.2), at(0.5, 0.85)];
+            painter.add(Shape::convex_polygon(points, ink, Stroke::NONE));
+        }
+        Icon::ShowProject => {
+            let stroke = Stroke::new(2.0, ink);
+            painter.line_segment([at(0.05, 0.5), at(0.9, 0.5)], stroke);
+            painter.line_segment([at(0.55, 0.15), at(0.92, 0.5)], stroke);
+            painter.line_segment([at(0.55, 0.85), at(0.92, 0.5)], stroke);
+        }
+        Icon::RemoveFromLabel => {
+            let stroke = Stroke::new(2.0, ink);
+            painter.line_segment([at(0.15, 0.15), at(0.85, 0.85)], stroke);
+            painter.line_segment([at(0.85, 0.15), at(0.15, 0.85)], stroke);
         }
         Icon::Rename => {
             // A pencil lying from bottom left (its tip) to top right.

@@ -1,6 +1,7 @@
 //! The controller: owns the state, turns user actions into domain and adapter calls, and builds the
 //! view model the UI draws. No egui types here, so behaviour is tested without a window.
 
+mod labels;
 mod live;
 mod notes;
 mod notices;
@@ -11,12 +12,14 @@ mod shortcuts;
 mod timer;
 mod view;
 
+pub use labels::Mode;
 pub use live::LIVE_POLL;
 pub use settings::{Launch, Opener, SettingsField, SettingsForm, SettingsView, Setup};
 pub use timer::{TimerControls, TimerView};
 pub use view::{
-    BounceView, DetailView, ListView, LiveNote, LiveView, NoteBody, NoteView, NoteViewProblem,
-    PlayerView, RenameView, RowView, SaveStatus, SetView, TabView,
+    BounceView, DetailView, LabelDetailView, LabelNameView, LabelRowView, LabelsView, ListView,
+    LiveNote, LiveView, NoteBody, NoteView, NoteViewProblem, PlayerView, RenameView, RowView,
+    SaveStatus, SetView, TabView, TrackView,
 };
 
 use std::path::PathBuf;
@@ -36,6 +39,7 @@ use crate::store::labels_file::{LabelStore, LabelStoreError};
 use crate::store::notes::NoteStore;
 use crate::vault::{FolderMover, ProjectScanner};
 
+use labels::LabelsScreen;
 use notes::OpenNote;
 use notices::Notice;
 use player::Track;
@@ -76,6 +80,7 @@ pub struct App {
     layout: Layout,
     scanner: Box<dyn ProjectScanner>,
     store: Box<dyn JournalStore>,
+    label_store: Box<dyn LabelStore>,
     notes: Box<dyn NoteStore>,
     clock: Box<dyn Clock>,
     launcher: Box<dyn Launcher>,
@@ -85,6 +90,12 @@ pub struct App {
     config_store: Box<dyn ConfigStore>,
     journal: Journal,
     labels: Labels,
+    /// Which half of the app is shown.
+    mode: Mode,
+    /// Labels mode's list, selection and dialogs.
+    labels_screen: LabelsScreen,
+    /// The list must scroll to the selected project (it was chosen from a label).
+    scroll_to_selection: bool,
     projects: Vec<Project>,
     problems: Vec<String>,
     query: ListQuery,
@@ -140,7 +151,8 @@ impl App {
             mover,
             config,
         } = adapters;
-        let labels = labels.load()?;
+        let label_store = labels;
+        let labels = label_store.load()?;
         let mut journal = if let Some(journal) = store.load()? {
             journal
         } else {
@@ -154,6 +166,7 @@ impl App {
             layout,
             scanner,
             store,
+            label_store,
             notes,
             clock,
             launcher,
@@ -163,6 +176,9 @@ impl App {
             config_store: config,
             journal,
             labels,
+            mode: Mode::Projects,
+            labels_screen: LabelsScreen::default(),
+            scroll_to_selection: false,
             projects: Vec::new(),
             problems: Vec::new(),
             query: ListQuery::default(),
@@ -202,6 +218,7 @@ impl App {
             .map(|problem| error_chain(problem))
             .collect();
         self.save_journal();
+        self.save_labels();
         self.projects = projects;
         self.follow_moved_track();
         let selection_gone = self
@@ -246,14 +263,20 @@ impl App {
         self.query.category = category;
     }
 
-    /// The name filter text.
+    /// The filter text of the list shown: projects by name or label, or labels by name.
     pub fn filter_text(&self) -> &str {
-        &self.query.text
+        match self.mode {
+            Mode::Projects => &self.query.text,
+            Mode::Labels => &self.labels_screen.query.text,
+        }
     }
 
-    /// Changes the name filter.
+    /// Changes the filter of the list shown.
     pub fn set_filter_text(&mut self, text: String) {
-        self.query.text = text;
+        match self.mode {
+            Mode::Projects => self.query.text = text,
+            Mode::Labels => self.labels_screen.query.text = text,
+        }
     }
 
     /// Opens the selected project's folder in the file manager, to look through its contents. A
@@ -281,9 +304,10 @@ impl App {
         }
     }
 
-    /// The app is closing: the note is saved, and a running timer is paused now.
+    /// The app is closing: the note and labels are saved, and a running timer is paused now.
     pub fn quit(&mut self) {
         self.save_note_now();
+        self.save_labels();
         self.pause_timer_for_quit();
     }
 

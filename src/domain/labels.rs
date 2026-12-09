@@ -6,6 +6,8 @@ use serde::{Deserialize, Serialize};
 
 use super::ids::{LabelId, ProjectId};
 
+pub mod listing;
+
 /// Every label, in the order they were created. Two rules always hold: no two labels share a name
 /// (ignoring case), and a project is on at most one label, once.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]

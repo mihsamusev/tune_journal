@@ -1,0 +1,194 @@
+//! Labels mode's part of the view model (design 5.5).
+
+use crate::app::App;
+use crate::app::labels::NameTarget;
+use crate::domain::ids::{LabelId, ProjectId, Seconds};
+use crate::domain::labels::Label;
+use crate::domain::labels::listing::LabelColumn;
+use crate::domain::listing::SortDirection;
+use crate::domain::project::display_name;
+
+/// The Labels list and the selected label.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LabelsView {
+    /// The name field for a new label, at the top of the list, while it is open.
+    pub new_label: Option<LabelNameView>,
+    /// Visible labels, in order.
+    pub rows: Vec<LabelRowView>,
+    /// Column and direction the rows are sorted by.
+    pub sort: (LabelColumn, SortDirection),
+    /// Count and total time of the visible labels.
+    pub footer: String,
+    /// The selected label, if any.
+    pub detail: Option<LabelDetailView>,
+    /// The question Delete asks, while it waits for an answer.
+    pub delete_question: Option<String>,
+}
+
+/// A row of the Labels list.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LabelRowView {
+    /// The label it shows.
+    pub id: LabelId,
+    /// Its name.
+    pub name: String,
+    /// How many tracks it has.
+    pub tracks: String,
+    /// Time spent on them, `hh:mm`.
+    pub time_spent: String,
+    /// Whether it is selected.
+    pub selected: bool,
+}
+
+/// The selected label's details.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LabelDetailView {
+    /// Its name.
+    pub name: String,
+    /// The name field, while it is being renamed.
+    pub rename: Option<LabelNameView>,
+    /// "3 tracks · Time Spent 48:02".
+    pub summary: String,
+    /// Its tracklist.
+    pub tracks: Vec<TrackView>,
+}
+
+/// A label name being typed, and why the last Enter did not take it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LabelNameView {
+    /// What is in the field.
+    pub text: String,
+    /// Shown in red under the field.
+    pub problem: Option<String>,
+}
+
+/// One track of a label.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TrackView {
+    /// The project.
+    pub project: ProjectId,
+    /// Its place in the tracklist, from 1.
+    pub number: usize,
+    /// The project's name; for one not found, the name it was last seen under.
+    pub name: String,
+    /// Its category, or "(not found)".
+    pub category: &'static str,
+    /// Time spent, `hh:mm`.
+    pub time_spent: String,
+    /// The last scan found it: it can be shown in Projects mode.
+    pub found: bool,
+    /// ↑ works: it is not first.
+    pub can_move_up: bool,
+    /// ↓ works: it is not last.
+    pub can_move_down: bool,
+}
+
+/// What a track that the last scan did not find shows as its category.
+const NOT_FOUND: &str = "(not found)";
+
+impl App {
+    pub(super) fn labels_view(&self) -> LabelsView {
+        let shown = self.shown_labels();
+        let total: Seconds = shown.iter().map(|summary| summary.time_spent).sum();
+        let naming = self.labels_screen.naming.as_ref();
+        let name_view = |target| {
+            naming
+                .filter(|naming| naming.target == target)
+                .map(|naming| LabelNameView {
+                    text: naming.text.clone(),
+                    problem: naming.problem.clone(),
+                })
+        };
+        LabelsView {
+            new_label: name_view(NameTarget::New),
+            footer: format!(
+                "Time Spent {} across {}",
+                total.hours_and_minutes(),
+                count(shown.len(), "label")
+            ),
+            rows: shown
+                .iter()
+                .map(|summary| LabelRowView {
+                    id: summary.label.id(),
+                    name: summary.label.name().to_owned(),
+                    tracks: summary.label.tracks().len().to_string(),
+                    time_spent: summary.time_spent.to_string(),
+                    selected: self.labels_screen.selected == Some(summary.label.id()),
+                })
+                .collect(),
+            sort: (
+                self.labels_screen.query.column,
+                self.labels_screen.query.direction,
+            ),
+            detail: self.selected_label().map(|label| LabelDetailView {
+                rename: name_view(NameTarget::Rename(label.id())),
+                ..self.label_detail(label)
+            }),
+            delete_question: self
+                .labels_screen
+                .deleting
+                .and_then(|id| self.labels.get(id))
+                .map(|label| {
+                    format!(
+                        "Delete {}? Its {} stay, without a label.",
+                        label.name(),
+                        count(label.tracks().len(), "track")
+                    )
+                }),
+        }
+    }
+
+    fn label_detail(&self, label: &Label) -> LabelDetailView {
+        let now = self.clock.now();
+        let last = label.tracks().len();
+        let tracks: Vec<TrackView> = label
+            .tracks()
+            .iter()
+            .enumerate()
+            .map(|(index, id)| {
+                let found = self.projects.iter().find(|project| project.id == *id);
+                TrackView {
+                    project: *id,
+                    number: index + 1,
+                    name: found.map_or_else(|| self.last_seen_name(*id), |p| p.name.clone()),
+                    category: found.map_or(NOT_FOUND, |project| project.category.label()),
+                    time_spent: self.journal.time_spent_at(*id, now).to_string(),
+                    found: found.is_some(),
+                    can_move_up: index > 0,
+                    can_move_down: index + 1 < last,
+                }
+            })
+            .collect();
+        let total: Seconds = label
+            .tracks()
+            .iter()
+            .map(|id| self.journal.time_spent_at(*id, now))
+            .sum();
+        LabelDetailView {
+            name: label.name().to_owned(),
+            rename: None,
+            summary: format!("{} · Time Spent {total}", count(last, "track")),
+            tracks,
+        }
+    }
+
+    /// The name of a project the scan did not find, from where the journal last saw it.
+    fn last_seen_name(&self, id: ProjectId) -> String {
+        self.journal
+            .record(id)
+            .and_then(|record| record.last_path.file_name())
+            .map_or_else(
+                || "Unknown project".to_owned(),
+                |folder| display_name(&folder.to_string_lossy()).to_owned(),
+            )
+    }
+}
+
+/// "1 track", "3 tracks".
+fn count(n: usize, noun: &str) -> String {
+    if n == 1 {
+        format!("1 {noun}")
+    } else {
+        format!("{n} {noun}s")
+    }
+}

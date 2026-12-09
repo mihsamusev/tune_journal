@@ -178,3 +178,26 @@ fn app_icon() {
     harness.run();
     snapshot(&mut harness, "app_icon");
 }
+
+/// Labels mode: the labels, and Winter EP's tracklist.
+#[test]
+fn labels_mode_with_a_label_selected() {
+    let mut app = app_over(sample_scanner());
+    app.show_mode(crate::app::Mode::Labels);
+    let mut harness = harness(rendering(), app);
+    harness.get_by_label("Winter EP").click();
+    harness.run();
+    snapshot(&mut harness, "labels_mode_with_a_label_selected");
+}
+
+#[test]
+fn delete_label_asks_first() {
+    let mut app = app_over(sample_scanner());
+    app.show_mode(crate::app::Mode::Labels);
+    let mut harness = harness(rendering(), app);
+    harness.get_by_label("Winter EP").click();
+    harness.run();
+    harness.get_by_label("Delete").click();
+    harness.run();
+    snapshot(&mut harness, "delete_label_asks_first");
+}

@@ -106,11 +106,14 @@ impl NoteStore for FakeNotes {
     }
 }
 
-/// Labels in memory; can be told to fail loading.
+/// Labels in memory; counts saves and can be told to fail loading or saving.
 #[derive(Debug, Clone, Default)]
 pub struct FakeLabelStore {
     pub saved: Rc<RefCell<Labels>>,
+    pub saves: Rc<Cell<usize>>,
     pub fail_load: Rc<Cell<bool>>,
+    /// Every save fails while this is set.
+    pub fail_saves: Rc<Cell<bool>>,
 }
 
 impl LabelStore for FakeLabelStore {
@@ -125,7 +128,14 @@ impl LabelStore for FakeLabelStore {
     }
 
     fn save(&self, labels: &Labels) -> Result<(), LabelStoreError> {
+        if self.fail_saves.get() {
+            return Err(LabelStoreError::Write {
+                path: "/app/labels.json".into(),
+                source: std::io::Error::other("disk full"),
+            });
+        }
         labels.clone_into(&mut self.saved.borrow_mut());
+        self.saves.set(self.saves.get() + 1);
         Ok(())
     }
 }

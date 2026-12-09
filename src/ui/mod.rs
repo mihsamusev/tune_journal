@@ -6,6 +6,7 @@
 mod app_icon;
 mod detail;
 mod icons;
+mod labels;
 mod list;
 mod markdown;
 mod palette;
@@ -157,7 +158,8 @@ impl Window {
 /// The main window's content for one frame: shortcut keys first, then the list for the state they
 /// leave.
 fn main_frame(ui: &mut egui::Ui, app: &mut App, time_zone: &TimeZone) {
-    let moved = shortcuts::handle(ui, app);
+    // A key moved the selection, or a label's → chose a project: either way, scroll to it.
+    let moved = shortcuts::handle(ui, app) | app.take_scroll_to_selection();
     let view = app.view(time_zone);
     list::show(ui, app, &view, moved);
 }
@@ -183,7 +185,8 @@ fn wake_after(app: &App) -> std::time::Duration {
 ///
 /// - Coming to the front rescans once (changes made in Finder or Live), not on every focused frame.
 /// - Leaving for Live or Finder is a natural pause: the note saves without waiting.
-/// - Closing saves the note; it is cancelled if the note still holds unsaved text.
+/// - Closing saves the note and labels; it is cancelled while either still holds unsaved changes,
+///   and shows why.
 fn window_events(app: &mut App, was_focused: bool, focused: bool, close_requested: bool) -> bool {
     if focused && !was_focused {
         app.refresh();
@@ -194,7 +197,11 @@ fn window_events(app: &mut App, was_focused: bool, focused: bool, close_requeste
     app.tick();
     if close_requested {
         app.save_note_now();
-        return !app.can_quit();
+        app.save_labels();
+        if !app.can_quit() {
+            app.show_why_quit_waits();
+            return true;
+        }
     }
     false
 }
