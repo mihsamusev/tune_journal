@@ -1,5 +1,6 @@
 //! Test fixtures shared by the controller and UI tests: fake adapters and a sample vault.
 
+mod durations;
 mod stores;
 
 use std::cell::{Cell, RefCell};
@@ -21,7 +22,8 @@ use crate::domain::live::LiveStatus;
 use crate::domain::project::{ScannedProject, SetFile};
 use crate::vault::{FolderMover, MoveError, ProjectScanner, Scan, ScanProblem};
 
-pub use stores::{FakeConfigStore, FakeLabelStore, FakeNotes, FakeStore};
+pub use durations::FakeDurationReader;
+pub use stores::{FakeConfigStore, FakeDurationStore, FakeLabelStore, FakeNotes, FakeStore};
 
 pub fn id(n: u128) -> ProjectId {
     ProjectId::parse(&uuid::Uuid::from_u128(n).to_string()).unwrap()
@@ -139,6 +141,8 @@ pub fn adapters(scanner: impl ProjectScanner + 'static, store: FakeStore) -> Ada
         live: Box::new(FakeLive::default()),
         mover: Box::new(FakeMover::default()),
         config: Box::new(FakeConfigStore::over_vault()),
+        durations: Box::new(FakeDurationStore::default()),
+        duration_reader: Box::new(FakeDurationReader::default()),
     }
 }
 

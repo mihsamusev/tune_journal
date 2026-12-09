@@ -219,3 +219,15 @@ fn the_label_pane_has_a_note_under_the_tracklist_that_takes_typing() {
         "artwork due"
     );
 }
+
+#[test]
+fn hovering_a_total_with_a_plus_says_how_many_tracks_have_no_duration() {
+    let mut harness = winter_ep();
+    let target = harness.get_by_label("3:40+").rect().center();
+    harness.hover_at(target);
+    for _ in 0..60 {
+        harness.step();
+    }
+    let hint = "1 track has no duration: no bounce, or one that cannot be read.";
+    assert_eq!(harness.query_all_by_label(hint).count(), 1);
+}

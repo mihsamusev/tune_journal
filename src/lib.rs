@@ -26,6 +26,7 @@ pub mod audio;
 pub mod clock;
 pub mod desktop;
 pub mod domain;
+pub mod durations;
 pub mod startup;
 pub mod store;
 #[cfg(test)]

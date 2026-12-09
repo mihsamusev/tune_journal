@@ -34,8 +34,8 @@ to that config. A release is cut by pushing a tag `vX.Y.Z` matching Cargo.toml's
 
 The pictures come from the app's test suite (made-up projects) and are regenerated with it.
 
-**Projects by stage.** Sort by any column, filter by name or label, see the latest bounce at a
-glance.
+**Projects by stage.** Sort by any column, filter by name or label, see the latest bounce and its
+duration at a glance.
 ![The list](tests/snapshots/list_without_selection.png)
 
 **Timer.** Start, pause and stop per project, from the header or the detail pane. Quitting pauses
@@ -57,7 +57,8 @@ rename its folder, from the detail pane; a taken name is refused.
 ![Renaming](tests/snapshots/renaming_to_a_taken_name.png)
 
 **Labels.** Group projects into releases: make, rename and delete labels in Labels mode, order each
-label's tracklist, keep a note on the release, and give a project its label from the detail pane.
+label's tracklist and see its total duration, keep a note on the release, and give a project its
+label from the detail pane.
 ![Labels mode](tests/snapshots/labels_mode_with_a_label_selected.png)
 
 **Settings.** A form on first run and from the header: vault, stage folders and bounce name

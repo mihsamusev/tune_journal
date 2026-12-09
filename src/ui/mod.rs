@@ -168,12 +168,13 @@ fn main_frame(ui: &mut egui::Ui, app: &mut App, time_zone: &TimeZone) {
 ///
 /// - While a bounce plays, the slider and the clock move: about 30 redraws a second.
 /// - While the timer runs, its clock ticks every second (and the heartbeat is saved).
-/// - While the note is unsaved, to save it once typing has paused.
+/// - While the note is unsaved, to save it once typing has paused; while durations are being read,
+///   to show them as they come.
 /// - Otherwise, to check on Live (it starts, quits and loads sets while this window sits idle).
 fn wake_after(app: &App) -> std::time::Duration {
     if app.is_playing() {
         std::time::Duration::from_millis(33)
-    } else if app.timer_running() || app.note_unsaved() {
+    } else if app.timer_running() || app.note_unsaved() || app.durations_pending() {
         std::time::Duration::from_millis(250)
     } else {
         crate::app::LIVE_POLL.unsigned_abs()

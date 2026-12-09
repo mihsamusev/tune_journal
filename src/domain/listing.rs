@@ -22,6 +22,8 @@ pub enum SortColumn {
     LastEdited,
     /// Version of the latest bounce.
     LatestBounce,
+    /// Length of the latest bounce; projects without one after those with one, either way.
+    Duration,
 }
 
 impl SortColumn {
@@ -29,7 +31,9 @@ impl SortColumn {
     const fn natural_direction(self) -> SortDirection {
         match self {
             Self::Label | Self::Name | Self::Category => SortDirection::Ascending,
-            Self::TimeSpent | Self::LastEdited | Self::LatestBounce => SortDirection::Descending,
+            Self::TimeSpent | Self::LastEdited | Self::LatestBounce | Self::Duration => {
+                SortDirection::Descending
+            }
         }
     }
 }
@@ -114,11 +118,15 @@ impl ListQuery {
             SortColumn::LastEdited => a.last_edited.cmp(&b.last_edited),
             // A project with no bounce counts as lowest.
             SortColumn::LatestBounce => latest_version(a).cmp(&latest_version(b)),
+            SortColumn::Duration => match (a.duration, b.duration) {
+                (Some(a), Some(b)) => a.cmp(&b),
+                // Unknown durations go last in both directions: they are not short, just not known.
+                (Some(_), None) => return Ordering::Less,
+                (None, Some(_)) => return Ordering::Greater,
+                (None, None) => Ordering::Equal,
+            },
         };
-        let ordering = match self.direction {
-            SortDirection::Ascending => ordering,
-            SortDirection::Descending => ordering.reverse(),
-        };
+        let ordering = self.directed(ordering);
         match self.column {
             // A label's projects, newest work first whichever way the labels run.
             SortColumn::Label => ordering.then_with(|| b.last_edited.cmp(&a.last_edited)),
@@ -126,7 +134,15 @@ impl ListQuery {
             | SortColumn::Category
             | SortColumn::TimeSpent
             | SortColumn::LastEdited
-            | SortColumn::LatestBounce => ordering,
+            | SortColumn::LatestBounce
+            | SortColumn::Duration => ordering,
+        }
+    }
+
+    fn directed(&self, ordering: Ordering) -> Ordering {
+        match self.direction {
+            SortDirection::Ascending => ordering,
+            SortDirection::Descending => ordering.reverse(),
         }
     }
 }
@@ -182,6 +198,7 @@ impl Summary {
 mod tests {
     use super::*;
     use crate::domain::bounce::Bounce;
+    use crate::domain::duration::TrackDuration;
     use crate::domain::ids::ProjectId;
     use jiff::Timestamp;
 
@@ -208,6 +225,7 @@ mod tests {
             time_spent: Seconds::new(minutes * 60),
             issue: None,
             label: None,
+            duration: None,
         }
     }
 
@@ -271,6 +289,29 @@ mod tests {
         assert_eq!(
             names(&query.apply(&projects)),
             ["no sets", "Summoner", "last 2 neurons", "orc clouds"]
+        );
+    }
+
+    #[test]
+    fn duration_sorts_longest_first_with_unknown_durations_last_either_way() {
+        let mut projects = fixture();
+        for project in &mut projects {
+            project.duration = match project.name.as_str() {
+                "orc clouds" => Some(TrackDuration::from_secs(220)),
+                "Summoner" => Some(TrackDuration::from_secs(300)),
+                _ => None,
+            };
+        }
+        let mut query = ListQuery::default();
+        query.sort_by(SortColumn::Duration);
+        assert_eq!(
+            names(&query.apply(&projects)),
+            ["Summoner", "orc clouds", "last 2 neurons", "no sets"]
+        );
+        query.sort_by(SortColumn::Duration);
+        assert_eq!(
+            names(&query.apply(&projects)),
+            ["orc clouds", "Summoner", "last 2 neurons", "no sets"]
         );
     }
 

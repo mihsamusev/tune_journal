@@ -21,6 +21,7 @@ pub fn table(ui: &mut egui::Ui, app: &mut App, view: &LabelsView, scroll_to_sele
         ("Name", LabelColumn::Name),
         ("Tracks", LabelColumn::Tracks),
         ("Time Spent", LabelColumn::TimeSpent),
+        ("Duration", LabelColumn::Duration),
     ];
     let mut clicked_header = None;
     let mut clicked_row = None;
@@ -42,6 +43,7 @@ pub fn table(ui: &mut egui::Ui, app: &mut App, view: &LabelsView, scroll_to_sele
         )
         .column(Column::initial(70.0).at_least(50.0).clip(true))
         .column(Column::initial(90.0).at_least(60.0).clip(true))
+        .column(Column::initial(80.0).at_least(60.0).clip(true))
         .header(list::ROW_HEIGHT, |mut header| {
             for (title, column) in columns {
                 header.col(|ui| {
@@ -63,6 +65,12 @@ pub fn table(ui: &mut egui::Ui, app: &mut App, view: &LabelsView, scroll_to_sele
                         ui.add(Label::new(text.as_str()).truncate().selectable(false));
                     });
                 }
+                table_row.col(|ui| {
+                    let duration = ui.add(Label::new(row.duration.as_str()).selectable(false));
+                    if let Some(hint) = &row.duration_hint {
+                        duration.on_hover_text(hint);
+                    }
+                });
                 if table_row.response().clicked() {
                     clicked_row = Some(row.id);
                 }
@@ -123,6 +131,7 @@ fn tracklist(ui: &mut egui::Ui, app: &mut App, detail: &LabelDetailView) {
         .column(Column::auto())
         .column(Column::auto())
         .column(Column::auto())
+        .column(Column::auto())
         .body(|body| {
             body.rows(
                 list::ROW_HEIGHT + 4.0,
@@ -153,7 +162,7 @@ enum TrackAction {
     Remove,
 }
 
-/// A track's cells: number, name, category, time and its buttons. Tracks the scan did not find are
+/// A track's cells: number, name, category, time spent, duration and its buttons. Tracks the scan did not find are
 /// dimmed and have no →.
 fn track_row(
     table_row: &mut egui_extras::TableRow<'_, '_>,
@@ -178,6 +187,9 @@ fn track_row(
     });
     table_row.col(|ui| {
         ui.label(text(&track.time_spent));
+    });
+    table_row.col(|ui| {
+        ui.label(text(&track.duration));
     });
     let mut action = None;
     table_row.col(|ui| {

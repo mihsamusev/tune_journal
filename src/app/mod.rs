@@ -1,6 +1,7 @@
 //! The controller: owns the state, turns user actions into domain and adapter calls, and builds the
 //! view model the UI draws. No egui types here, so behaviour is tested without a window.
 
+mod durations;
 mod labels;
 mod live;
 mod notes;
@@ -29,11 +30,14 @@ use crate::audio::AudioPlayer;
 use crate::clock::Clock;
 use crate::desktop::Launcher;
 use crate::domain::category::{Category, Layout};
+use crate::domain::duration::DurationCache;
 use crate::domain::journal::Journal;
 use crate::domain::labels::Labels;
 use crate::domain::listing::{ListQuery, SortColumn};
 use crate::domain::project::{Project, assemble};
+use crate::durations::{DurationReader, DurationRequest};
 use crate::store::config_file::ConfigStore;
+use crate::store::durations_file::{DurationStore, DurationStoreError};
 use crate::store::journal_file::{JournalStore, StoreError};
 use crate::store::labels_file::{LabelStore, LabelStoreError};
 use crate::store::notes::NoteStore;
@@ -67,6 +71,10 @@ pub struct Adapters {
     pub mover: Box<dyn FolderMover>,
     /// Reads and writes the config, for the settings window.
     pub config: Box<dyn ConfigStore>,
+    /// Keeps the durations read so far.
+    pub durations: Box<dyn DurationStore>,
+    /// Reads bounce durations in the background.
+    pub duration_reader: Box<dyn DurationReader>,
 }
 
 impl std::fmt::Debug for Adapters {
@@ -88,6 +96,8 @@ pub struct App {
     live_probe: Box<dyn LiveProbe>,
     mover: Box<dyn FolderMover>,
     config_store: Box<dyn ConfigStore>,
+    duration_store: Box<dyn DurationStore>,
+    duration_reader: Box<dyn DurationReader>,
     journal: Journal,
     labels: Labels,
     /// Which half of the app is shown.
@@ -124,6 +134,10 @@ pub struct App {
     notices: Vec<Notice>,
     /// The settings form, while it is open.
     settings: Option<SettingsForm>,
+    /// Bounce durations read so far.
+    durations: DurationCache,
+    /// Files asked of the reader and not yet read.
+    reading: std::collections::BTreeSet<DurationRequest>,
 }
 
 impl std::fmt::Debug for App {
@@ -152,6 +166,8 @@ impl App {
             live,
             mover,
             config,
+            durations,
+            duration_reader,
         } = adapters;
         let label_store = labels;
         let labels = label_store.load()?;
@@ -164,6 +180,17 @@ impl App {
         };
         // A timer still running means the app ended without pausing it; the first refresh saves.
         let recovered = journal.recover_timer();
+        // Only a cache: one that cannot be used is rebuilt by reading the bounces again. A file
+        // that cannot be read at all (permissions) is worth a notice: it would happen every start.
+        let (duration_cache, cache_unreadable) = match durations.load() {
+            Ok(cache) => (cache, None),
+            Err(error @ DurationStoreError::Read { .. }) => {
+                (DurationCache::default(), Some(error_chain(&error)))
+            }
+            Err(DurationStoreError::Format { .. } | DurationStoreError::Write { .. }) => {
+                (DurationCache::default(), None)
+            }
+        };
         let mut app = Self {
             layout,
             scanner,
@@ -176,6 +203,8 @@ impl App {
             live_probe: live,
             mover,
             config_store: config,
+            duration_store: durations,
+            duration_reader,
             journal,
             labels,
             mode: Mode::Projects,
@@ -194,8 +223,14 @@ impl App {
             live: crate::domain::live::LiveStatus::NotRunning,
             live_checked: None,
             renaming: None,
-            notices: recovered.map(Notice::Recovered).into_iter().collect(),
+            notices: recovered
+                .map(Notice::Recovered)
+                .into_iter()
+                .chain(cache_unreadable.map(Notice::DurationCacheUnreadable))
+                .collect(),
             settings: None,
+            durations: duration_cache,
+            reading: std::collections::BTreeSet::new(),
         };
         app.unsaved = recovered.is_some();
         app.refresh();
@@ -210,6 +245,7 @@ impl App {
         self.check_live();
         let selected_id = self.selected_project().map(|project| project.id);
         let scan = self.scanner.scan(&self.layout);
+        let complete = scan.problems.is_empty();
         let projects = assemble(scan.projects, &self.journal, &self.labels);
         // Duplicated IDs are not recorded: their path would flip between the copies on every scan.
         for project in projects.iter().filter(|project| project.issue.is_none()) {
@@ -223,6 +259,7 @@ impl App {
         self.save_journal();
         self.save_labels();
         self.projects = projects;
+        self.update_durations(complete);
         self.follow_moved_track();
         let selection_gone = self
             .selected

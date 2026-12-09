@@ -304,6 +304,7 @@ impl App {
                     .iter()
                     .map(|track| self.journal.time_spent_at(*track, now))
                     .sum(),
+                duration: self.total_duration(label.tracks()),
             })
             .collect();
         self.labels_screen.query.apply(summaries)

@@ -7,6 +7,7 @@ use jiff::Timestamp;
 
 use super::bounce::Bounce;
 use super::category::Category;
+use super::duration::TrackDuration;
 use super::ids::{ProjectId, Seconds};
 use super::journal::Journal;
 use super::labels::{Label, Labels};
@@ -58,6 +59,8 @@ pub struct Project {
     pub time_spent: Seconds,
     /// The name of the label it is on, if any.
     pub label: Option<String>,
+    /// The length of its latest bounce; `None` while unknown (no bounce, not read yet, unreadable).
+    pub duration: Option<TrackDuration>,
     /// Something that needs the user's attention, if any.
     pub issue: Option<ProjectIssue>,
 }
@@ -113,6 +116,7 @@ pub fn assemble(scanned: Vec<ScannedProject>, journal: &Journal, labels: &Labels
                 label: labels
                     .label_of(project.id)
                     .map(|label| Label::name(label).to_owned()),
+                duration: None,
                 path: project.path,
                 category: project.category,
                 last_edited: sets.iter().filter_map(|set| set.modified).max(),

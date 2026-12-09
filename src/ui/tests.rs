@@ -16,8 +16,8 @@ use crate::domain::ids::Seconds;
 use crate::domain::journal::{Journal, ProjectRecord};
 use crate::domain::listing::{SortColumn, SortDirection};
 use crate::testing::{
-    FakeLabelStore, FakeLauncher, FakeNotes, FakeScanner, FakeStore, adapters, found, id, layout,
-    with_files,
+    FakeDurationReader, FakeLabelStore, FakeLauncher, FakeNotes, FakeScanner, FakeStore, adapters,
+    found, id, layout, with_files,
 };
 use crate::vault::ProjectScanner;
 
@@ -85,9 +85,16 @@ fn app_with_notes(notes: &FakeNotes) -> App {
     })
 }
 
-/// The app over `adapters`, with the sample journal's times in place of their store and the
-/// projects in progress on a label.
+/// The app over `adapters`, with the sample journal's times in place of their store, the projects
+/// in progress on a label, and lengths for the latest bounces of orc clouds and summoner (taken on
+/// the first tick).
 fn start(adapters: Adapters) -> App {
+    let reader = FakeDurationReader::default();
+    reader.set(
+        "/vault/__in_progress/orc clouds Project/mixanite - orc clouds v5.mp3",
+        220,
+    );
+    reader.set("/vault/__released/summoner/summoner_v2.mp3", 252);
     let store = FakeStore::default();
     *store.saved.borrow_mut() = Some(earlier(&[(1, 45_600), (2, 15_300), (3, 111_720)]));
     let labels = FakeLabelStore::default();
@@ -98,15 +105,19 @@ fn start(adapters: Adapters) -> App {
             saved.assign(id(project), Some(ep)).unwrap();
         }
     }
-    App::start(
+    let mut app = App::start(
         layout(),
         Adapters {
             store: Box::new(store),
             labels: Box::new(labels),
+            duration_reader: Box::new(reader),
             ..adapters
         },
     )
-    .unwrap()
+    .unwrap();
+    // The first frame's tick takes the durations read meanwhile.
+    app.tick();
+    app
 }
 
 /// The main window around `app`, built by `builder` (plain for layer 2, rendering for layer 3).
@@ -349,11 +360,12 @@ fn every_column_fits_beside_the_detail_pane_in_a_narrow_window() {
     let mut harness = window();
     harness.set_size(eframe::egui::vec2(900.0, 700.0));
     harness.run();
-    let bounce_right = harness.get_by_label("Bounce").rect().right();
+    // Duration is the last column.
+    let last_right = harness.get_by_label("Duration").rect().right();
     let pane_left = harness.get_by_label("Select a project").rect().left();
     assert!(
-        bounce_right < pane_left,
-        "Bounce ends at {bounce_right}, the pane starts at {pane_left}"
+        last_right < pane_left,
+        "Duration ends at {last_right}, the pane starts at {pane_left}"
     );
 }
 

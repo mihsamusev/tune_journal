@@ -2,6 +2,7 @@
 
 pub mod bounce;
 pub mod category;
+pub mod duration;
 pub mod ids;
 pub mod journal;
 pub mod labels;

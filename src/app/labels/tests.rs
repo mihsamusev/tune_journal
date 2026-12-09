@@ -261,7 +261,7 @@ fn the_tracklist_numbers_tracks_and_offers_only_moves_that_go_somewhere() {
     } = labels_mode();
     app.select_label(winter);
     let detail = labels_view(&app).detail.unwrap();
-    assert_eq!(detail.summary, "2 tracks · Time Spent 02:00");
+    assert_eq!(detail.summary, "2 tracks · Duration — · Time Spent 02:00");
     let tracks: Vec<_> = detail
         .tracks
         .iter()
