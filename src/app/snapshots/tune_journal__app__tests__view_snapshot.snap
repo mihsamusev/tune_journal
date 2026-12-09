@@ -34,6 +34,7 @@ ListView {
     rows: [
         RowView {
             path: "/vault/__in_progress/orc clouds Project",
+            label: "—",
             name: "orc clouds",
             category: "In progress",
             time_spent: "12:40",
@@ -44,6 +45,7 @@ ListView {
         },
         RowView {
             path: "/vault/__released/summoner",
+            label: "—",
             name: "summoner",
             category: "Released",
             time_spent: "01:00",
@@ -56,6 +58,7 @@ ListView {
         },
         RowView {
             path: "/vault/__released/summoner copy",
+            label: "—",
             name: "summoner copy",
             category: "Released",
             time_spent: "01:00",
@@ -68,6 +71,7 @@ ListView {
         },
         RowView {
             path: "/vault/__done/no date Project",
+            label: "—",
             name: "no date",
             category: "Done",
             time_spent: "00:00",

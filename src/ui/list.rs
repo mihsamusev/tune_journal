@@ -106,7 +106,7 @@ fn toolbar(ui: &mut egui::Ui, app: &mut App, view: &ListView) {
             }
             let mut text = app.filter_text().to_owned();
             let edit = TextEdit::singleline(&mut text)
-                .hint_text("name")
+                .hint_text("name or label")
                 .desired_width(200.0);
             // Right-to-left: the field is added first so its label lands to its left.
             let field = ui.add(edit);
@@ -154,6 +154,7 @@ fn footer(ui: &mut egui::Ui, app: &mut App, view: &ListView) {
 
 fn table(ui: &mut egui::Ui, app: &mut App, view: &ListView, scroll_to_selection: bool) {
     let columns = [
+        ("Label", SortColumn::Label),
         ("Name", SortColumn::Name),
         ("Category", SortColumn::Category),
         ("Time Spent", SortColumn::TimeSpent),
@@ -170,13 +171,14 @@ fn table(ui: &mut egui::Ui, app: &mut App, view: &ListView, scroll_to_selection:
         .striped(true)
         .sense(Sense::click())
         .cell_layout(Layout::left_to_right(Align::Center))
-        // Name takes what the others leave, so a narrow window shrinks names, not the columns after
-        // them; the other borders can be dragged. Name itself must not be resizable: egui_extras
+        // Name takes what the others leave, so a narrow window shrinks names, not the columns
+        // around them; the other borders can be dragged. Name itself must not be resizable: egui_extras
         // only recomputes a remainder column that is not, otherwise it keeps its old width.
         .resizable(true)
+        .column(Column::initial(90.0).at_least(50.0).clip(true))
         .column(
             Column::remainder()
-                .at_least(120.0)
+                .at_least(80.0)
                 .clip(true)
                 .resizable(false),
         )
@@ -223,6 +225,9 @@ fn header_label(title: &str, column: SortColumn, sort: (SortColumn, SortDirectio
 }
 
 fn cells(table_row: &mut egui_extras::TableRow<'_, '_>, row: &RowView) {
+    table_row.col(|ui| {
+        ui.add(Label::new(&row.label).truncate().selectable(false));
+    });
     table_row.col(|ui| {
         let name = if row.issue.is_some() {
             RichText::new(format!("! {}", row.name)).color(palette::ERROR)

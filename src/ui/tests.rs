@@ -16,7 +16,8 @@ use crate::domain::ids::Seconds;
 use crate::domain::journal::{Journal, ProjectRecord};
 use crate::domain::listing::{SortColumn, SortDirection};
 use crate::testing::{
-    FakeLauncher, FakeNotes, FakeScanner, FakeStore, adapters, found, id, layout, with_files,
+    FakeLabelStore, FakeLauncher, FakeNotes, FakeScanner, FakeStore, adapters, found, id, layout,
+    with_files,
 };
 use crate::vault::ProjectScanner;
 
@@ -84,14 +85,24 @@ fn app_with_notes(notes: &FakeNotes) -> App {
     })
 }
 
-/// The app over `adapters`, with the sample journal's times in place of their store.
+/// The app over `adapters`, with the sample journal's times in place of their store and the
+/// projects in progress on a label.
 fn start(adapters: Adapters) -> App {
     let store = FakeStore::default();
     *store.saved.borrow_mut() = Some(earlier(&[(1, 45_600), (2, 15_300), (3, 111_720)]));
+    let labels = FakeLabelStore::default();
+    {
+        let mut saved = labels.saved.borrow_mut();
+        let ep = saved.create("Winter EP").unwrap();
+        for project in [1, 2] {
+            saved.assign(id(project), Some(ep)).unwrap();
+        }
+    }
     App::start(
         layout(),
         Adapters {
             store: Box::new(store),
+            labels: Box::new(labels),
             ..adapters
         },
     )
@@ -126,6 +137,7 @@ fn each_column_header_sorts_by_its_own_column() {
     use SortDirection::{Ascending, Descending};
     // "Last edited" is the default sort, so its label carries the arrow and a click reverses it.
     let cases = [
+        ("Label", (SortColumn::Label, Ascending)),
         ("Name", (SortColumn::Name, Ascending)),
         ("Category", (SortColumn::Category, Ascending)),
         ("Time Spent", (SortColumn::TimeSpent, Descending)),

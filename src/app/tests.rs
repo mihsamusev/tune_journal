@@ -8,8 +8,8 @@ use super::*;
 use crate::domain::ids::Seconds;
 use crate::domain::journal::ProjectRecord;
 use crate::testing::{
-    FakeLauncher, FakeScanner, FakeStore, UnreadableFolder, adapters, found, id, layout, undated,
-    with_files,
+    FakeLabelStore, FakeLauncher, FakeScanner, FakeStore, UnreadableFolder, adapters, found, id,
+    layout, undated, with_files,
 };
 
 /// A journal holding project `n`, last seen at `path`, with `seconds` of time from before intervals.
@@ -133,6 +133,50 @@ fn unreadable_journal_stops_startup_without_saving() {
     let result = App::start(layout(), adapters(FakeScanner::default(), store.clone()));
     assert!(matches!(result, Err(StartError::Store(_))));
     assert_eq!(*store.saves.borrow(), 0);
+}
+
+#[test]
+fn unreadable_labels_stop_startup_before_the_journal_is_touched() {
+    let (store, labels) = (FakeStore::default(), FakeLabelStore::default());
+    labels.fail_load.set(true);
+    let result = App::start(
+        layout(),
+        Adapters {
+            labels: Box::new(labels),
+            ..adapters(FakeScanner::default(), store.clone())
+        },
+    );
+    assert!(matches!(result, Err(StartError::Labels(_))));
+    assert_eq!(*store.saves.borrow(), 0);
+}
+
+#[test]
+fn saved_labels_show_in_the_list() {
+    let scanner = FakeScanner::default();
+    scanner.0.borrow_mut().extend([
+        found(1, "a Project", Category::InProgress, 200),
+        found(2, "b Project", Category::InProgress, 100),
+    ]);
+    let labels = FakeLabelStore::default();
+    {
+        let mut saved = labels.saved.borrow_mut();
+        let ep = saved.create("Winter EP").unwrap();
+        saved.assign(id(2), Some(ep)).unwrap();
+    }
+    let app = App::start(
+        layout(),
+        Adapters {
+            labels: Box::new(labels),
+            ..adapters(scanner, FakeStore::default())
+        },
+    )
+    .unwrap();
+    let rows = app.view(&TimeZone::UTC).rows;
+    let shown: Vec<_> = rows
+        .iter()
+        .map(|row| (row.name.as_str(), row.label.as_str()))
+        .collect();
+    assert_eq!(shown, [("a", "—"), ("b", "Winter EP")]);
 }
 
 #[test]

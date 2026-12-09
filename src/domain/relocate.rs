@@ -113,6 +113,7 @@ mod tests {
             bounces: Vec::new(),
             time_spent: Seconds::new(0),
             issue: None,
+            label: None,
         }
     }
 

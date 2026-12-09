@@ -4,6 +4,7 @@ pub mod bounce;
 pub mod category;
 pub mod ids;
 pub mod journal;
+pub mod labels;
 pub mod listing;
 pub mod live;
 pub mod markdown;
