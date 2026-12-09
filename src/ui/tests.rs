@@ -427,10 +427,24 @@ fn closing_saves_the_note_or_is_cancelled_while_it_cannot_be_saved() {
     }
 }
 
+#[test]
+fn a_close_held_up_by_the_note_shows_it_from_labels_mode() {
+    let notes = FakeNotes::default();
+    let mut app = app_with_notes(&notes);
+    app.select(SUMMONER.into());
+    app.edit_note("vocal chop".into());
+    notes.fail_writes.set(true);
+    app.show_mode(crate::app::Mode::Labels);
+    let cancelled = window_events(&mut app, true, true, true);
+    let mode = app.view(&TimeZone::UTC).mode();
+    assert_eq!((cancelled, mode), (true, crate::app::Mode::Projects));
+}
+
 /// Layer 3: rendered images, macOS only.
 #[cfg(target_os = "macos")]
 mod images;
 
+mod labels;
 mod live;
 mod markdown;
 mod player;

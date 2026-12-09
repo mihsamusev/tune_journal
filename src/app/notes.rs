@@ -241,6 +241,10 @@ impl App {
 
     /// The Edit/Preview button. Leaving the editor is a natural pause: the note saves at once.
     pub fn switch_note_mode(&mut self) {
+        // In Labels mode the note is not on screen.
+        if self.mode != super::Mode::Projects {
+            return;
+        }
         let Some(note) = &mut self.note else {
             return;
         };
@@ -269,9 +273,18 @@ impl App {
         }
     }
 
-    /// Whether the app can close without losing typed text. Call [`Self::save_note_now`] first.
+    /// Whether the app can close without losing typed text or label changes. Call
+    /// [`Self::save_note_now`] first.
     pub fn can_quit(&self) -> bool {
-        !self.note.as_ref().is_some_and(OpenNote::holds_unsaved_text)
+        !self.note.as_ref().is_some_and(OpenNote::holds_unsaved_text) && !self.labels_unsaved()
+    }
+
+    /// A close was refused: show what holds it up. The note's problem is in Projects mode's detail
+    /// pane; a failed label save is in the banner, which both modes show.
+    pub fn show_why_quit_waits(&mut self) {
+        if self.note.as_ref().is_some_and(OpenNote::holds_unsaved_text) {
+            self.mode = super::Mode::Projects;
+        }
     }
 
     pub(super) fn note_view(&self) -> NoteView {

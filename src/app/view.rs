@@ -1,5 +1,6 @@
 //! The view model: plain data the UI draws, already formatted.
 
+mod labels;
 mod note;
 
 use std::path::PathBuf;
@@ -8,12 +9,13 @@ use std::time::Duration;
 use jiff::Timestamp;
 use jiff::tz::TimeZone;
 
-use super::{App, TimerControls, TimerView};
+use super::{App, Mode, TimerControls, TimerView};
 use crate::domain::category::Category;
 use crate::domain::listing::{SortColumn, SortDirection, Summary};
 use crate::domain::live::{LiveStatus, OpenInLive};
 use crate::domain::project::{Project, ProjectIssue};
 
+pub use labels::{LabelDetailView, LabelNameView, LabelRowView, LabelsView, TrackView};
 pub use note::{NoteBody, NoteView, NoteViewProblem, SaveStatus};
 
 /// Shown where a project has no date, no bounce or no label.
@@ -22,6 +24,8 @@ const MISSING: &str = "—";
 /// Everything the main window shows.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ListView {
+    /// Labels mode's list and selected label; `Some` exactly in Labels mode (see [`ListView::mode`]).
+    pub labels: Option<LabelsView>,
     /// "All" then one tab per category.
     pub tabs: Vec<TabView>,
     /// Visible projects, in order.
@@ -42,6 +46,17 @@ pub struct ListView {
     pub player: Option<PlayerView>,
     /// Ableton Live, while it runs; shown in the header's top right corner.
     pub live: Option<LiveView>,
+}
+
+impl ListView {
+    /// Which half of the app is shown: Labels mode exactly when there is a labels view.
+    pub fn mode(&self) -> Mode {
+        if self.labels.is_some() {
+            Mode::Labels
+        } else {
+            Mode::Projects
+        }
+    }
 }
 
 /// Live in the header: a dot, "Live" and what it has loaded.
@@ -222,6 +237,7 @@ impl App {
             }
         }));
         ListView {
+            labels: (self.mode == Mode::Labels).then(|| self.labels_view()),
             tabs,
             rows: shown
                 .iter()

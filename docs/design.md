@@ -303,7 +303,8 @@ its projects, and moving a project keeps its label.
   window as described above. Labels mode keeps the same two panes: the list of labels on the
   left, the selected label's details on the right. The header's timer and player stay in both. In
   Labels mode the category tabs are hidden and the filter box filters labels by name. Each mode
-  keeps its own selection and filter text when you switch.
+  keeps its own selection and filter text when you switch, and its own detail pane width (Labels
+  mode starts wider, 480 px, so track names fit beside their buttons).
 - **Label column.** In Projects mode, the list's first column is **Label**: the label's name, or `—`.
   It sorts like the other columns (by name, ties by last edited, newest first), and the name filter also matches
   label names, so typing a label's name lists its projects.
@@ -467,7 +468,8 @@ its own journal and lock, so a trial run works beside the normal app.
 - A file that cannot be read or is invalid is handled as the journal is: the app shows its error
   screen naming the file and writes nothing, so the labels are never overwritten.
 - A failed save shows in the problem banner. The change stays in memory and the save is retried on
-  the next label change and on quit.
+  the next label change, rescan and quit. Closing the window waits, like an unsaved note, until a
+  save succeeds; a close the note holds up switches to Projects mode, where its problem shows.
 
 ## 7. Filesystem operations
 
@@ -648,9 +650,8 @@ Added after the milestones, one PR each:
 
 Planned:
 
-- **Labels** (5.5, 6.6), one PR each: the domain, `labels.json` and the Label column (done; until
-  the next step labels are made by hand in `labels.json`, which is read only at start); Labels mode; the detail drop-down and the
-  links between the two.
+- **Labels** (5.5, 6.6), one PR each: the domain, `labels.json` and the Label column (done);
+  Labels mode (done); the detail drop-down and the link from a project to its label.
 
 ## 11. After the MVP
 

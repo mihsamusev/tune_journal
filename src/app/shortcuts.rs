@@ -11,7 +11,10 @@ impl App {
     /// bounce, so walking the list with the arrows and pressing Space switches songs. With no row
     /// selected, or one without bounces, it pauses or resumes the player.
     pub fn play_or_pause_selected(&mut self) {
-        let selected = self.selected_project();
+        // Labels mode has no selected row with a song.
+        let selected = self
+            .selected_project()
+            .filter(|_| self.mode == super::Mode::Projects);
         let in_player = selected.is_some_and(|project| {
             self.track
                 .as_ref()
@@ -47,14 +50,21 @@ impl App {
     }
 
     /// ↓: the next row of the list as shown (sorted and filtered); the first row when none is
-    /// selected or the selected one is filtered out. Stays on the last row.
+    /// selected or the selected one is filtered out. Stays on the last row. In Labels mode, the
+    /// next label.
     pub fn select_next(&mut self) {
-        self.select_step(Step::Next);
+        match self.mode {
+            super::Mode::Projects => self.select_step(Step::Next),
+            super::Mode::Labels => self.select_label_step(Step::Next),
+        }
     }
 
     /// ↑: the previous row; the last row when none is selected. Stays on the first row.
     pub fn select_previous(&mut self) {
-        self.select_step(Step::Previous);
+        match self.mode {
+            super::Mode::Projects => self.select_step(Step::Previous),
+            super::Mode::Labels => self.select_label_step(Step::Previous),
+        }
     }
 
     fn select_step(&mut self, step: Step) {
@@ -75,8 +85,9 @@ impl App {
     }
 }
 
+/// Which way ↑ and ↓ move the selection.
 #[derive(Debug, Clone, Copy)]
-enum Step {
+pub(super) enum Step {
     Next,
     Previous,
 }
@@ -197,6 +208,15 @@ mod tests {
     #[test]
     fn space_with_nothing_selected_has_nothing_to_play() {
         let (mut app, player) = app();
+        app.play_or_pause_selected();
+        assert_eq!(plays(&player), []);
+    }
+
+    #[test]
+    fn space_in_labels_mode_does_not_play_the_hidden_selection() {
+        let (mut app, player) = app();
+        app.select(B.into());
+        app.show_mode(crate::app::Mode::Labels);
         app.play_or_pause_selected();
         assert_eq!(plays(&player), []);
     }
