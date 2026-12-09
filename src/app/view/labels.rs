@@ -79,8 +79,6 @@ pub struct TrackView {
     pub name: String,
     /// Its category, or "(not found)".
     pub category: &'static str,
-    /// Time spent, `hh:mm`.
-    pub time_spent: String,
     /// Its latest bounce's length, or "—".
     pub duration: String,
     /// The last scan found it: it can be shown in Projects mode.
@@ -226,7 +224,6 @@ impl App {
                     number: index + 1,
                     name: found.map_or_else(|| self.last_seen_name(*id), |p| p.name.clone()),
                     category: found.map_or(NOT_FOUND, |project| project.category.label()),
-                    time_spent: self.journal.time_spent_at(*id, now).to_string(),
                     duration: found
                         .and_then(|project| project.duration)
                         .map_or_else(|| super::MISSING.to_owned(), |d| d.to_string()),

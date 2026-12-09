@@ -131,7 +131,13 @@ fn tracklist(ui: &mut egui::Ui, app: &mut App, detail: &LabelDetailView) {
         .column(Column::auto())
         .column(Column::auto())
         .column(Column::auto())
-        .column(Column::auto())
+        .header(list::ROW_HEIGHT, |mut header| {
+            for title in ["#", "Name", "Category", "Duration", ""] {
+                header.col(|ui| {
+                    ui.label(RichText::new(title).color(palette::TEXT_DIM));
+                });
+            }
+        })
         .body(|body| {
             body.rows(
                 list::ROW_HEIGHT + 4.0,
@@ -162,8 +168,8 @@ enum TrackAction {
     Remove,
 }
 
-/// A track's cells: number, name, category, time spent, duration and its buttons. Tracks the scan did not find are
-/// dimmed and have no →.
+/// A track's cells: number, name, category, duration and its buttons. Tracks the scan did not find
+/// are dimmed and have no →. (Time spent is only the label's total, in the summary.)
 fn track_row(
     table_row: &mut egui_extras::TableRow<'_, '_>,
     track: &TrackView,
@@ -184,9 +190,6 @@ fn track_row(
     });
     table_row.col(|ui| {
         ui.label(text(track.category));
-    });
-    table_row.col(|ui| {
-        ui.label(text(&track.time_spent));
     });
     table_row.col(|ui| {
         ui.label(text(&track.duration));

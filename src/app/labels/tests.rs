@@ -284,26 +284,22 @@ fn a_track_not_found_shows_where_it_was_last_seen_and_cannot_be_shown() {
     } = fixture_with(&[9, 42]);
     app.show_mode(Mode::Labels);
     app.select_label(winter);
-    let tracks: Vec<_> = labels_view(&app)
-        .detail
-        .unwrap()
+    let detail = labels_view(&app).detail.unwrap();
+    let tracks: Vec<_> = detail
         .tracks
         .into_iter()
         .skip(2)
-        .map(|t| (t.name, t.category, t.found, t.time_spent))
+        .map(|t| (t.name, t.category, t.found))
         .collect();
     assert_eq!(
         tracks,
         [
-            ("gone".to_owned(), "(not found)", false, "01:00".to_owned()),
-            (
-                "Unknown project".to_owned(),
-                "(not found)",
-                false,
-                "00:00".to_owned()
-            ),
+            ("gone".to_owned(), "(not found)", false),
+            ("Unknown project".to_owned(), "(not found)", false),
         ]
     );
+    // The track not found still counts towards the label's time: 1 h each for a, b and gone.
+    assert_eq!(detail.summary, "4 tracks · Duration — · Time Spent 03:00");
     app.show_project(id(9));
     assert_eq!(view(&app).mode(), Mode::Labels);
 }
