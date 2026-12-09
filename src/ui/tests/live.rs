@@ -6,7 +6,7 @@ use jiff::Timestamp;
 
 use super::*;
 use crate::domain::live::{LiveLog, LiveStatus};
-use crate::testing::FakeLive;
+use crate::testing::{FakeDurationReader, FakeLive};
 
 const ORC: &str = "/vault/__in_progress/orc clouds Project";
 
@@ -71,4 +71,19 @@ fn nothing_about_live_shows_while_it_is_off() {
 fn an_idle_window_still_wakes_up_to_check_on_live() {
     let app = start(adapters(sample_scanner(), FakeStore::default()));
     assert_eq!(wake_after(&app), crate::app::LIVE_POLL.unsigned_abs());
+}
+
+#[test]
+fn the_window_redraws_often_while_durations_are_being_read() {
+    let reader = FakeDurationReader::default();
+    reader.hold.set(true);
+    let app = App::start(
+        layout(),
+        Adapters {
+            duration_reader: Box::new(reader),
+            ..adapters(sample_scanner(), FakeStore::default())
+        },
+    )
+    .unwrap();
+    assert_eq!(wake_after(&app), std::time::Duration::from_millis(250));
 }

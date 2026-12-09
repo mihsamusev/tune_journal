@@ -3,6 +3,7 @@
 use std::cmp::Ordering;
 
 use super::Label;
+use crate::domain::duration::TotalDuration;
 use crate::domain::ids::Seconds;
 use crate::domain::listing::SortDirection;
 
@@ -15,6 +16,8 @@ pub enum LabelColumn {
     Tracks,
     /// The time spent on its tracks.
     TimeSpent,
+    /// The total length of its tracks that have one.
+    Duration,
 }
 
 impl LabelColumn {
@@ -22,18 +25,21 @@ impl LabelColumn {
     const fn natural_direction(self) -> SortDirection {
         match self {
             Self::Name => SortDirection::Ascending,
-            Self::Tracks | Self::TimeSpent => SortDirection::Descending,
+            Self::Tracks | Self::TimeSpent | Self::Duration => SortDirection::Descending,
         }
     }
 }
 
-/// A label with the time spent on its tracks, which only the caller can add up.
+/// A label with the time spent on its tracks and their total length, which only the caller can add
+/// up.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct LabelSummary<'a> {
     /// The label.
     pub label: &'a Label,
     /// Time spent on its tracks.
     pub time_spent: Seconds,
+    /// The total length of its tracks.
+    pub duration: TotalDuration,
 }
 
 /// The Labels list's filter and sort state.
@@ -93,6 +99,7 @@ impl LabelQuery {
             LabelColumn::Name => compare_names(a, b),
             LabelColumn::Tracks => a.label.tracks().len().cmp(&b.label.tracks().len()),
             LabelColumn::TimeSpent => a.time_spent.cmp(&b.time_spent),
+            LabelColumn::Duration => a.duration.known().cmp(&b.duration.known()),
         };
         match self.direction {
             SortDirection::Ascending => ordering,
@@ -111,11 +118,15 @@ fn compare_names(a: &LabelSummary<'_>, b: &LabelSummary<'_>) -> Ordering {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::domain::duration::TrackDuration;
     use crate::domain::ids::ProjectId;
     use crate::domain::labels::Labels;
 
-    /// "winter EP" with two tracks and 1 h, "Autumn" with none and 3 h, "Single" with one and 2 h.
-    fn fixture() -> (Labels, Vec<(String, Seconds)>) {
+    type Totals = Vec<(String, Seconds, TotalDuration)>;
+
+    /// "winter EP" with two tracks, 1 h and 7:40 long; "Autumn" with none and 3 h; "Single" with one
+    /// track, 2 h and 5:00 long.
+    fn fixture() -> (Labels, Totals) {
         let mut labels = Labels::default();
         let winter = labels.create("winter EP").unwrap();
         labels.create("Autumn").unwrap();
@@ -125,20 +136,34 @@ mod tests {
                 labels.assign(ProjectId::random(), Some(label)).unwrap();
             }
         }
-        let times = [("winter EP", 3_600), ("Autumn", 10_800), ("Single", 7_200)]
-            .map(|(name, seconds)| (name.to_owned(), Seconds::new(seconds)));
-        (labels, times.to_vec())
+        let track = |seconds| Some(TrackDuration::from_secs(seconds));
+        let totals = [
+            (
+                "winter EP",
+                3_600,
+                [track(220), track(240)].into_iter().sum(),
+            ),
+            ("Autumn", 10_800, TotalDuration::default()),
+            ("Single", 7_200, [track(300)].into_iter().sum()),
+        ]
+        .map(|(name, seconds, duration)| (name.to_owned(), Seconds::new(seconds), duration));
+        (labels, totals.to_vec())
     }
 
-    fn shown(query: &LabelQuery, labels: &Labels, times: &[(String, Seconds)]) -> Vec<String> {
+    fn shown(query: &LabelQuery, labels: &Labels, totals: &Totals) -> Vec<String> {
         let summaries = labels
             .iter()
-            .map(|label| LabelSummary {
-                label,
-                time_spent: times
+            .map(|label| {
+                let (_, time_spent, duration) = totals
                     .iter()
-                    .find(|(name, _)| name == label.name())
-                    .map_or_else(Seconds::default, |(_, time)| *time),
+                    .find(|(name, ..)| name == label.name())
+                    .cloned()
+                    .unwrap_or_default();
+                LabelSummary {
+                    label,
+                    time_spent,
+                    duration,
+                }
             })
             .collect();
         query
@@ -155,6 +180,7 @@ mod tests {
             (LabelColumn::Name, ["Autumn", "Single", "winter EP"]),
             (LabelColumn::Tracks, ["winter EP", "Single", "Autumn"]),
             (LabelColumn::TimeSpent, ["Autumn", "Single", "winter EP"]),
+            (LabelColumn::Duration, ["winter EP", "Single", "Autumn"]),
         ];
         for (column, expected) in cases {
             let mut query = LabelQuery::default();

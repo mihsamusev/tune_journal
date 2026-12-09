@@ -48,6 +48,7 @@ ListView {
             time_spent: "12:40",
             last_edited: "03.12.25 14:02",
             latest_bounce: "v5",
+            duration: "—",
             issue: None,
             selected: true,
         },
@@ -59,6 +60,7 @@ ListView {
             time_spent: "01:00",
             last_edited: "11.11.25 09:30",
             latest_bounce: "—",
+            duration: "—",
             issue: Some(
                 "Same ID as /vault/__released/summoner copy: copied project? Delete .tune_journal-id from one of them.",
             ),
@@ -72,6 +74,7 @@ ListView {
             time_spent: "01:00",
             last_edited: "14.11.23 22:13",
             latest_bounce: "—",
+            duration: "—",
             issue: Some(
                 "Same ID as /vault/__released/summoner: copied project? Delete .tune_journal-id from one of them.",
             ),
@@ -85,6 +88,7 @@ ListView {
             time_spent: "00:00",
             last_edited: "—",
             latest_bounce: "—",
+            duration: "—",
             issue: None,
             selected: false,
         },

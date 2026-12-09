@@ -9,8 +9,10 @@ use crate::app::{Adapters, App, Launch, StartError};
 use crate::audio::RodioPlayer;
 use crate::clock::SystemClock;
 use crate::desktop::SystemLauncher;
+use crate::durations::BackgroundReader;
 use crate::store::config::Config;
 use crate::store::config_file::FsConfigStore;
+use crate::store::durations_file::JsonDurationStore;
 use crate::store::instance_lock::{InstanceLock, LockError};
 use crate::store::journal_file::JsonJournalStore;
 use crate::store::labels_file::JsonLabelStore;
@@ -30,6 +32,8 @@ pub struct AppPaths {
     pub labels: PathBuf,
     /// The labels' notes, one file per label; next to `labels.json`.
     pub label_notes: PathBuf,
+    /// The duration cache, `durations.json`; next to the journal.
+    pub durations: PathBuf,
     /// The lock that keeps a second copy off this journal; next to it.
     pub lock: PathBuf,
 }
@@ -61,6 +65,7 @@ impl AppPaths {
         let journal = config.with_file_name("journal.json");
         let labels = config.with_file_name("labels.json");
         let label_notes = config.with_file_name("label_notes");
+        let durations = config.with_file_name("durations.json");
         let lock = config.with_file_name("lock");
         Self {
             home,
@@ -68,6 +73,7 @@ impl AppPaths {
             journal,
             labels,
             label_notes,
+            durations,
             lock,
         }
     }
@@ -105,6 +111,8 @@ pub fn open(paths: &AppPaths, config: Config) -> Result<App, StartupError> {
         scanner: Box::new(FsScanner),
         store: Box::new(JsonJournalStore::new(paths.journal.clone())),
         labels: Box::new(JsonLabelStore::new(paths.labels.clone())),
+        durations: Box::new(JsonDurationStore::new(paths.durations.clone())),
+        duration_reader: Box::new(BackgroundReader::default()),
         notes: Box::new(FsNotes::new(paths.label_notes.clone())),
         clock: Box::new(SystemClock),
         launcher: Box::new(SystemLauncher::default()),
@@ -179,7 +187,7 @@ mod tests {
     }
 
     #[test]
-    fn journal_labels_label_notes_and_lock_sit_next_to_the_config_wherever_it_is() {
+    fn the_app_files_sit_next_to_the_config_wherever_it_is() {
         let cases = [
             (
                 None,
@@ -187,6 +195,7 @@ mod tests {
                 "/data/tune_journal/journal.json",
                 "/data/tune_journal/labels.json",
                 "/data/tune_journal/label_notes",
+                "/data/tune_journal/durations.json",
                 "/data/tune_journal/lock",
             ),
             (
@@ -195,10 +204,11 @@ mod tests {
                 "/trial/journal.json",
                 "/trial/labels.json",
                 "/trial/label_notes",
+                "/trial/durations.json",
                 "/trial/lock",
             ),
         ];
-        for (config_override, config, journal, labels, label_notes, lock) in cases {
+        for (config_override, config, journal, labels, label_notes, durations, lock) in cases {
             let paths = AppPaths::from_parts(
                 "/home".into(),
                 Path::new("/data"),
@@ -210,6 +220,7 @@ mod tests {
                     paths.journal.as_path(),
                     paths.labels.as_path(),
                     paths.label_notes.as_path(),
+                    paths.durations.as_path(),
                     paths.lock.as_path()
                 ),
                 (
@@ -217,6 +228,7 @@ mod tests {
                     Path::new(journal),
                     Path::new(labels),
                     Path::new(label_notes),
+                    Path::new(durations),
                     Path::new(lock)
                 ),
                 "{config_override:?}"

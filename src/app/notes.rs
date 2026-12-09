@@ -301,6 +301,7 @@ impl App {
     pub fn tick(&mut self) {
         self.poll_player();
         self.poll_live();
+        self.poll_durations();
         self.poll_timer();
         let now = self.clock.now();
         for slot in [&mut self.note, &mut self.label_note] {

@@ -145,6 +145,8 @@ pub struct RowView {
     pub last_edited: String,
     /// Latest bounce version, e.g. "v5", or "—".
     pub latest_bounce: String,
+    /// The latest bounce's length, e.g. "3:40", or "—" while unknown.
+    pub duration: String,
     /// Problem to flag on the row.
     pub issue: Option<String>,
     /// Whether it is selected.
@@ -381,6 +383,9 @@ impl App {
                 || MISSING.to_owned(),
                 |bounce| format!("v{}", bounce.version),
             ),
+            duration: project
+                .duration
+                .map_or_else(|| MISSING.to_owned(), |duration| duration.to_string()),
             issue: project.issue.as_ref().map(issue_text),
             selected: self.selected.as_ref() == Some(&project.path),
         }

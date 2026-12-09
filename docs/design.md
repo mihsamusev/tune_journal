@@ -166,6 +166,10 @@ One window (egui/eframe). Left: the project list. Right: details of the selected
   is the folder name without its trailing ` Project`. The footer reads "Time Spent 19 h 50 min across
   54 projects" for the visible rows. Rows with no bounce show `—`. Column borders can be dragged.
   Time is always labelled "Time Spent", never just "Time", so it is not read as a track's length.
+- **Duration.** The last column: the length of the project's latest bounce (the one the Bounce
+  column shows), `3:40`, or `1:02:45` from an hour on. `—` while it is unknown: no bounce, one that
+  cannot be read, or one not read yet. Sorting by it puts the longest first, and unknown durations
+  last in either direction. Durations are read in the background (6.7), so the list never waits.
 - **Timer.** At most one timer is active (running or paused), app-wide. Its project, total time
   (`hh:mm:ss`, green while it counts) and Pause/Resume and Stop stay in the header, so it remains
   visible while you browse. Next to the selected project's Time Spent: ▶ ("Start timer"), or
@@ -325,15 +329,18 @@ its projects, and moving a project keeps its label.
   created here: **New label** is only in Labels mode. With no labels yet, the drop-down holds only
   **None**, and its hover text says labels are made in Labels mode. It is disabled for a copied
   project (duplicate ID), like Move.
-- **Labels list.** Columns **Name**, **Tracks** (count) and **Time Spent** (the sum over its tracks,
-  ones that are not found included). Sortable, Name A to Z by default.
+- **Labels list.** Columns **Name**, **Tracks** (count), **Time Spent** (the sum over its tracks,
+  ones that are not found included) and **Duration**: the total of its tracks with a known duration,
+  `38:12`. When some tracks have none (no bounce, unreadable, or not found), the total gets a `+`
+  (`38:12+`) and hovering says how many; `—` when none has one. Sortable, Name A to Z by default;
+  Duration sorts by the known total.
 - **New label.** A **New label** button in the header, in Labels mode only, puts a name field at the
   top of the list. Enter creates the label and selects it. Escape, or clicking elsewhere, cancels.
   The name is trimmed. An empty name, or one another label already has (ignoring case), shows in red
   under the field, and editing goes on.
 - **Label details.** The name, with a pencil to rename it (the same field and rules as New label).
-  Under it, "3 tracks · Time Spent 48:02". Then the tracklist, numbered, each row showing name,
-  category and Time Spent, with icons for:
+  Under it, "3 tracks · Duration 11:20 · Time Spent 48:02". Then the tracklist, numbered, each row
+  showing name, category, Time Spent and Duration, with icons for:
   - ↑ / ↓ ("Move up", "Move down") to reorder; disabled at the ends.
   - → ("Show project"): switches to Projects mode and selects the project. It clears the filter
     and selects the **All** tab when either would hide the row, and scrolls the row into view.
@@ -365,6 +372,7 @@ its projects, and moving a project keeps its label.
 | Project ID | `<project>/.tune_journal-id` | first scan of a project without one (or with one under its earlier name, renamed) |
 | Notes | `<project>/tune_journal.md` | 1 s after typing stops, on selection change, on quit |
 | Label notes | `label_notes/<label id>.md` next to `labels.json` | as project notes |
+| Duration cache | `durations.json` next to the journal | once the bounces asked for are read, and when one is no longer any project's latest (6.7) |
 | Last edited | not stored: read from the sets' mtimes on each scan | never (the app never touches `.als` files) |
 | Labels and their tracklists | `labels.json` next to the journal | every create, rename, delete, assignment, removal and reorder (6.6) |
 | Ableton's `Log.txt` | its own location | never: read-only |
@@ -491,6 +499,38 @@ its own journal and lock, so a trial run works beside the normal app.
 - A failed save shows in the problem banner. The change stays in memory and the save is retried on
   the next label change, rescan and quit. Closing the window waits, like an unsaved note, until a
   save succeeds; a close the note holds up switches to Projects mode, where its problem shows.
+
+### 6.7 Duration cache
+
+`durations.json`, next to the journal, written atomically:
+
+```json
+{
+  "version": 1,
+  "files": {
+    "/Users/…/__in_progress/orc clouds Project/orc clouds v5.mp3":
+      { "modified": "2025-12-03T13:02:00Z", "seconds": 220 }
+  }
+}
+```
+
+- After each scan, each project's latest bounce is looked up by path and modification time. A file
+  read before and unchanged since shows its duration at once; any other is asked of a background
+  thread, which decodes files one at a time (rodio, as the player: from the header, or estimated
+  from the file size when there is none). Results are taken each frame and shown as they come; the
+  window redraws a few times a second while files are being read.
+- A file the decoder cannot measure (not audio, broken; a decoder that panics on it counts too)
+  is remembered with `"seconds": null` and not read again until it changes. A file that cannot be
+  opened (permission, a drive gone) is not remembered: the next scan asks again. If the thread
+  ends, what it had is answered as not read and the next request starts another, so nothing waits
+  forever.
+- Files no longer any project's latest bounce are forgotten, but only after a scan without
+  problems: a scan that missed a stage folder (a drive gone for a moment) keeps their durations. A
+  result for a file that stopped being the latest while it was read is not kept.
+- Only a cache: no file, or one in another format, means every latest bounce is read again; a file
+  that cannot be read at all (permission) also gets a notice, as it would happen at every start. A
+  failed save shows in the problem banner and the durations stay shown. A moved project's bounces
+  are read again under their new path.
 
 ## 7. Filesystem operations
 
@@ -676,8 +716,8 @@ Planned:
 
 - **Labels** (5.5, 6.6), one PR each: the domain, `labels.json` and the Label column (done);
   Labels mode (done); the detail drop-down and the link from a project to its label (done).
-- **Label notes and durations:** a note per label (5.5, 6.4); then each project's duration, read
-  from its latest bounce, in the Projects list and totalled per label.
+- **Label notes and durations:** a note per label (5.5, 6.4) (done); then each project's duration,
+  read from its latest bounce, in the Projects list and totalled per label (5, 5.5, 6.7).
 
 ## 11. After the MVP
 

@@ -214,6 +214,7 @@ fn table(ui: &mut egui::Ui, app: &mut App, view: &ListView, scroll_to_selection:
         ("Time Spent", SortColumn::TimeSpent),
         ("Last edited", SortColumn::LastEdited),
         ("Bounce", SortColumn::LatestBounce),
+        ("Duration", SortColumn::Duration),
     ];
     let mut clicked_header = None;
     let mut clicked_row = None;
@@ -229,17 +230,18 @@ fn table(ui: &mut egui::Ui, app: &mut App, view: &ListView, scroll_to_selection:
         // around them; the other borders can be dragged. Name itself must not be resizable: egui_extras
         // only recomputes a remainder column that is not, otherwise it keeps its old width.
         .resizable(true)
-        .column(Column::initial(90.0).at_least(50.0).clip(true))
+        .column(Column::initial(75.0).at_least(50.0).clip(true))
         .column(
             Column::remainder()
-                .at_least(80.0)
+                .at_least(70.0)
                 .clip(true)
                 .resizable(false),
         )
-        .column(Column::initial(100.0).at_least(60.0).clip(true))
-        .column(Column::initial(90.0).at_least(60.0).clip(true))
-        .column(Column::initial(120.0).at_least(60.0).clip(true))
-        .column(Column::initial(70.0).at_least(50.0).clip(true))
+        .column(Column::initial(85.0).at_least(60.0).clip(true))
+        .column(Column::initial(80.0).at_least(60.0).clip(true))
+        .column(Column::initial(105.0).at_least(60.0).clip(true))
+        .column(Column::initial(60.0).at_least(50.0).clip(true))
+        .column(Column::initial(65.0).at_least(50.0).clip(true))
         .header(ROW_HEIGHT, |mut header| {
             for (title, column) in columns {
                 header.col(|ui| {
@@ -297,6 +299,7 @@ fn cells(table_row: &mut egui_extras::TableRow<'_, '_>, row: &RowView) {
         row.time_spent.as_str(),
         row.last_edited.as_str(),
         row.latest_bounce.as_str(),
+        row.duration.as_str(),
     ] {
         table_row.col(|ui| {
             ui.add(Label::new(text).selectable(false));

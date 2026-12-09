@@ -36,6 +36,10 @@ pub struct LabelRowView {
     pub tracks: String,
     /// Time spent on them, `hh:mm`.
     pub time_spent: String,
+    /// Their total length; `38:12+` when some have none, `—` when none has one.
+    pub duration: String,
+    /// Says how many tracks have no duration, when some have none.
+    pub duration_hint: Option<String>,
     /// Whether it is selected.
     pub selected: bool,
 }
@@ -77,6 +81,8 @@ pub struct TrackView {
     pub category: &'static str,
     /// Time spent, `hh:mm`.
     pub time_spent: String,
+    /// Its latest bounce's length, or "—".
+    pub duration: String,
     /// The last scan found it: it can be shown in Projects mode.
     pub found: bool,
     /// ↑ works: it is not first.
@@ -150,6 +156,8 @@ impl App {
                     name: summary.label.name().to_owned(),
                     tracks: summary.label.tracks().len().to_string(),
                     time_spent: summary.time_spent.to_string(),
+                    duration: summary.duration.to_string(),
+                    duration_hint: summary.duration.hint(),
                     selected: self.labels_screen.selected == Some(summary.label.id()),
                 })
                 .collect(),
@@ -219,6 +227,9 @@ impl App {
                     name: found.map_or_else(|| self.last_seen_name(*id), |p| p.name.clone()),
                     category: found.map_or(NOT_FOUND, |project| project.category.label()),
                     time_spent: self.journal.time_spent_at(*id, now).to_string(),
+                    duration: found
+                        .and_then(|project| project.duration)
+                        .map_or_else(|| super::MISSING.to_owned(), |d| d.to_string()),
                     found: found.is_some(),
                     can_move_up: index > 0,
                     can_move_down: index + 1 < last,
@@ -233,7 +244,11 @@ impl App {
         LabelDetailView {
             name: label.name().to_owned(),
             rename: None,
-            summary: format!("{} · Time Spent {total}", count(last, "track")),
+            summary: format!(
+                "{} · Duration {} · Time Spent {total}",
+                count(last, "track"),
+                self.total_duration(label.tracks())
+            ),
             tracks,
             note: self.label_note_view(),
         }

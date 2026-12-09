@@ -6,12 +6,14 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use crate::domain::category::Layout;
+use crate::domain::duration::DurationCache;
 use crate::domain::ids::LabelId;
 use crate::domain::journal::Journal;
 use crate::domain::labels::Labels;
 use crate::domain::note::NoteOwner;
 use crate::store::config::ConfigFile;
 use crate::store::config_file::{ConfigError, ConfigStore, FolderError, Loaded};
+use crate::store::durations_file::{DurationStore, DurationStoreError};
 use crate::store::journal_file::{JournalStore, StoreError};
 use crate::store::labels_file::{LabelStore, LabelStoreError};
 use crate::store::notes::{NOTE_FILE, NoteError, NoteStore};
@@ -279,6 +281,40 @@ impl ConfigStore for FakeConfigStore {
             });
         }
         *self.file.borrow_mut() = Some(file.clone());
+        self.saves.set(self.saves.get() + 1);
+        Ok(())
+    }
+}
+
+/// The duration cache in memory; counts saves and can be told to fail them.
+#[derive(Debug, Clone, Default)]
+pub struct FakeDurationStore {
+    pub saved: Rc<RefCell<DurationCache>>,
+    pub saves: Rc<Cell<usize>>,
+    pub fail_saves: Rc<Cell<bool>>,
+    /// Loading fails as an unreadable file would.
+    pub fail_loads: Rc<Cell<bool>>,
+}
+
+impl DurationStore for FakeDurationStore {
+    fn load(&self) -> Result<DurationCache, DurationStoreError> {
+        if self.fail_loads.get() {
+            return Err(DurationStoreError::Read {
+                path: "/app/durations.json".into(),
+                source: std::io::Error::other("permission denied"),
+            });
+        }
+        Ok(self.saved.borrow().clone())
+    }
+
+    fn save(&self, cache: &DurationCache) -> Result<(), DurationStoreError> {
+        if self.fail_saves.get() {
+            return Err(DurationStoreError::Write {
+                path: "/app/durations.json".into(),
+                source: std::io::Error::other("disk full"),
+            });
+        }
+        *self.saved.borrow_mut() = cache.clone();
         self.saves.set(self.saves.get() + 1);
         Ok(())
     }

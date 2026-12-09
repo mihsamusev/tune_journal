@@ -117,6 +117,15 @@ impl AudioPlayer for RodioPlayer {
     }
 }
 
+/// The length of the audio file at `path`, as the decoder tells it: from the file's header, or
+/// estimated from its size when it has none. `None` when the decoder cannot tell.
+///
+/// [`PlayError::File`] means the file could not be opened (it may open later); any other error
+/// that it is not audio the decoder can read.
+pub fn length(path: &Path) -> Result<Option<Duration>, PlayError> {
+    Ok(open(path, Duration::ZERO)?.total_duration())
+}
+
 /// Decodes `path`, positioned at `from`. Seeking here, before rodio takes the decoder, does not wait
 /// on the audio thread.
 fn open(path: &Path, from: Duration) -> Result<Decoder<BufReader<File>>, PlayError> {
@@ -243,6 +252,29 @@ mod tests {
             let off = opened.abs_diff(length);
             assert!(off < Duration::from_millis(1), "{path:?}: {opened:?}");
         }
+    }
+
+    #[test]
+    fn the_length_of_a_bounce_is_read_from_the_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let lengths = [
+            wav(dir.path(), 3),
+            mp3("silence v1.mp3"),
+            mp3("silence no header v1.mp3"),
+        ]
+        .map(|path| length(&path).unwrap().map(|length| length.as_millis()));
+        assert_eq!(lengths, [Some(3_000), Some(1_000), Some(1_071)]);
+    }
+
+    #[test]
+    fn a_file_that_is_not_audio_has_no_length() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("notes v1.mp3");
+        File::create(&path)
+            .unwrap()
+            .write_all(b"not audio")
+            .unwrap();
+        assert!(matches!(length(&path), Err(PlayError::Decode { .. })));
     }
 
     #[test]

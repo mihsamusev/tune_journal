@@ -114,6 +114,7 @@ mod tests {
             time_spent: Seconds::new(0),
             issue: None,
             label: None,
+            duration: None,
         }
     }
 
