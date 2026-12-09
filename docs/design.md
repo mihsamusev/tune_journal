@@ -717,7 +717,7 @@ Planned:
 - **Labels** (5.5, 6.6), one PR each: the domain, `labels.json` and the Label column (done);
   Labels mode (done); the detail drop-down and the link from a project to its label (done).
 - **Label notes and durations:** a note per label (5.5, 6.4) (done); then each project's duration,
-  read from its latest bounce, in the Projects list and totalled per label (5, 5.5, 6.7).
+  read from its latest bounce, in the Projects list and totalled per label (5, 5.5, 6.7) (done).
 
 ## 11. After the MVP
 
