@@ -26,12 +26,20 @@ pub(super) fn app_with_live_loading_orc() -> App {
 }
 
 #[test]
-fn running_live_shows_in_the_top_right_corner_with_what_it_has_loaded() {
+fn running_live_shows_at_the_right_of_the_second_header_row_with_what_it_has_loaded() {
     let harness = harness(Harness::builder(), app_with_live_loading_orc());
     let live = harness.get_by_label("Live · orc clouds").rect();
-    let refresh = harness.get_by_label("Refresh").rect();
-    assert!(live.left() > refresh.right(), "right of Refresh");
-    assert!(live.top() < 40.0, "in the header");
+    let filter = harness.get_by_label("Filter").rect();
+    let settings = harness.get_by_label("Settings").rect();
+    assert!(
+        (live.center().y - filter.center().y).abs() < 4.0,
+        "in the filter's row"
+    );
+    assert!(live.top() > settings.bottom(), "under Refresh and Settings");
+    assert!(
+        (live.right() - settings.right()).abs() < 2.0,
+        "at the right edge, as Settings above it"
+    );
 }
 
 #[test]

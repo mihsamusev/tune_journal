@@ -16,7 +16,8 @@ most a minute.
 
 ### Goals (MVP)
 
-1. Map vault folders to three categories (**In progress**, **Done**, **Released**) and move a project
+1. Map vault folders to four categories (**Raw ideas**, **In progress**, **Done**, **Released**) and
+   move a project
    between them, which moves its folder.
 2. A per-project timer with start, pause and stop, and a running total of time spent.
 3. Open a project's `.als` in Ableton, choosing one when the folder has several.
@@ -40,7 +41,8 @@ most a minute.
 What the design must handle, from `~/Music/Ableton/Projects` (2026-12-03):
 
 - Stage folders directly under the vault root: `__in_progress` (42 projects), `__done` (0),
-  `__released` (12).
+  `__released` (12), and `__raw_ideas`, listed under In progress until Raw ideas became its own
+  category.
 - A project is a folder holding at least one top-level `.als` file (`Backup/` also has `.als` files,
   so only the top level counts). Ableton names it `<name> Project`.
 - 123 projects already carry an ID marker (a UUID) and time recorded before this app, kept as a
@@ -76,6 +78,7 @@ first run, and edited there or by hand afterwards:
   "version": 1,
   "vault_root": "~/Music/Ableton/Projects",
   "categories": {
+    "raw_ideas": ["__raw_ideas"],
     "in_progress": ["__in_progress"],
     "done": ["__done"],
     "released": ["__released"]
@@ -93,6 +96,9 @@ first run, and edited there or by hand afterwards:
   window (4.1) with the problem, naming the file. The app does not fall back silently.
 - `bounce_patterns` is optional: a config written before it existed gets the three defaults above. An
   empty list finds no bounces.
+- **Raw ideas came later.** A config written before it has no `raw_ideas`, so it cannot be used as it
+  is: the settings form opens (4.1) with `__raw_ideas` filled in for Raw ideas, taken off any other
+  category that listed it, and says so instead of "lists no folder". Nothing is written until Save.
 
 ### 4.1 Settings window
 
@@ -137,7 +143,8 @@ One window (egui/eframe). Left: the project list. Right: details of the selected
 
 ```
 ┌───────────────────────────────────────────────────────────────────────────────────────┐
-│ [All] [In progress 42] [Done 0] [Released 12] ⏸ orc clouds 1:12  ____ ⟳ ● orc clouds 00:41 ❚❚ ■ │
+│ [Projects] [Labels] │ [All] [Raw ideas 7] [In progress 42] [Done 0] [Released 12]   ⟳  Settings │
+│ Filter ________  ⏸ orc clouds 1:12 ■   ▶ orc clouds 00:41 ❚❚            ● Live · orc clouds │
 ├──────────────────────────────────────────────┬────────────────────────────────────────┤
 │ Name ▾      Category Time Spent Last edited Bounce    │ orc clouds                 In progress │
 │ orc clouds      In prog.  12:40  03.12.26 14:02  v5   │ Time Spent 12:40  [▶ Start] [❚❚] [■]  │
@@ -151,6 +158,9 @@ One window (egui/eframe). Left: the project list. Right: details of the selected
 └──────────────────────────────────────────────┴────────────────────────────────────────┘
 ```
 
+- **Header, two rows.** The first chooses what to look at: Projects | Labels, the category tabs (New
+  label in Labels mode), and Refresh and Settings on the right. The second holds the filter and what
+  runs now: the timer, the player, and Live's status at the right end.
 - **List.** Click a column header to sort by it; the default is last edited, newest first.
   Category tabs filter the list, and the text box filters by name. The display name
   is the folder name without its trailing ` Project`. The footer reads "Time Spent 19 h 50 min across
@@ -525,7 +535,7 @@ including a project whose folder and set names start with a space.
 
 Live is checked at every refresh (start, window to the front, Refresh) and every 5 s, also while the
 window sits idle (it schedules its own redraw for that). While it runs,
-the header's top right corner shows a green dot and "Live · <project>" (the project of the set it
+the right end of the header's second row shows a green dot and "Live · <project>" (the project of the set it
 loaded last, or the set's name if it is outside the vault); hovering gives since when and the set's
 full path. A dimmed dot means Live may run but its state is unknown. The selected project shows
 "Open in Live" next to its category, with the reason on hover. A move or rename checks again when
@@ -645,6 +655,9 @@ Added after the milestones, one PR each:
   the `app_icon` image test) and publish it with `scripts/install.sh`. That script, run with
   `curl … | sh`, installs the app into `/Applications` (or `~/Applications`) or replaces the version
   already there; curl marks nothing as quarantined, so Gatekeeper lets the unnotarized app open.
+- **Raw ideas** (1, 4): a fourth category before In progress, with its own folders, tab and Move to
+  button; old configs open the settings form with its folder filled in. The header became two rows
+  to fit it (5).
 - **No old tool:** the one-time import of an earlier timer's data was removed, and the ID marker got
   its own name (`.tune_journal-id`, renamed on scan).
 

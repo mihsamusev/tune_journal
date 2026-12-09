@@ -31,6 +31,7 @@ pub fn layout() -> Layout {
     Layout::new(
         "/vault".into(),
         &[
+            (Category::RawIdeas, vec!["__raw_ideas".into()]),
             (Category::InProgress, vec!["__in_progress".into()]),
             (Category::Done, vec!["__done".into()]),
             (Category::Released, vec!["__released".into()]),
@@ -41,6 +42,7 @@ pub fn layout() -> Layout {
 
 pub fn found(n: u128, folder: &str, category: Category, edited: i64) -> ScannedProject {
     let stage = match category {
+        Category::RawIdeas => "__raw_ideas",
         Category::InProgress => "__in_progress",
         Category::Done => "__done",
         Category::Released => "__released",
@@ -168,6 +170,7 @@ impl FolderMover for FakeMover {
             project.path = to.to_owned();
             project.folder_name = to.file_name().unwrap().to_string_lossy().into_owned();
             project.category = match to.parent().unwrap().file_name().unwrap().to_str() {
+                Some("__raw_ideas") => Category::RawIdeas,
                 Some("__done") => Category::Done,
                 Some("__released") => Category::Released,
                 _ => Category::InProgress,

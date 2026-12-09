@@ -1,4 +1,4 @@
-//! Main window: the mode switch, tabs and filter on top, the project table or the labels, and the
+//! Main window: a two-row toolbar (mode switch and tabs; filter and what runs) on top, the project table or the labels, and the
 //! detail pane on the right.
 
 use eframe::egui::{self, Align, Frame, Label, Layout, Margin, Panel, RichText, Sense, TextEdit};
@@ -70,91 +70,102 @@ pub fn show(ui: &mut egui::Ui, app: &mut App, view: &ListView, scroll_to_selecti
     settings::dialog(ui, app);
 }
 
+/// Two rows: what to look at (mode, categories) with Refresh and Settings; then the filter and what
+/// runs now (the timer, the player, Live).
 fn toolbar(ui: &mut egui::Ui, app: &mut App, view: &ListView) {
-    ui.horizontal(|ui| {
-        for (mode, title) in [(Mode::Projects, "Projects"), (Mode::Labels, "Labels")] {
-            if ui.selectable_label(view.mode() == mode, title).clicked() {
-                app.show_mode(mode);
-            }
+    ui.horizontal(|ui| navigation(ui, app, view));
+    ui.add_space(4.0);
+    ui.horizontal(|ui| activity(ui, app, view));
+}
+
+/// The first row: Projects | Labels, the category tabs (or New label), and Refresh and Settings on
+/// the right.
+fn navigation(ui: &mut egui::Ui, app: &mut App, view: &ListView) {
+    for (mode, title) in [(Mode::Projects, "Projects"), (Mode::Labels, "Labels")] {
+        if ui.selectable_label(view.mode() == mode, title).clicked() {
+            app.show_mode(mode);
         }
-        ui.separator();
-        match view.mode() {
-            Mode::Projects => {
-                for tab in &view.tabs {
-                    if ui.selectable_label(tab.active, &tab.label).clicked() {
-                        app.show_category(tab.category);
-                    }
+    }
+    ui.separator();
+    match view.mode() {
+        Mode::Projects => {
+            for tab in &view.tabs {
+                if ui.selectable_label(tab.active, &tab.label).clicked() {
+                    app.show_category(tab.category);
                 }
             }
-            Mode::Labels => {
-                if ui.button("New label").clicked() {
-                    app.start_new_label();
-                }
+        }
+        Mode::Labels => {
+            if ui.button("New label").clicked() {
+                app.start_new_label();
             }
         }
-        if let Some(timer) = &view.timer {
-            // The timer, wherever you are in the list: its project, total time and controls.
-            ui.separator();
-            let pause_or_resume = if timer.running {
-                icons::Icon::PauseTimer
-            } else {
-                icons::Icon::ResumeTimer
-            };
-            if icons::button(ui, pause_or_resume).clicked() {
-                app.pause_or_resume_timer();
-            }
-            let mut name = RichText::new(&timer.project_name);
-            let mut time = RichText::new(&timer.time).color(palette::TEXT_DIM);
-            if timer.running {
-                name = name.color(palette::PLAYING);
-                time = time.color(palette::PLAYING);
-            }
-            ui.label(name);
-            ui.label(time);
-            if icons::button(ui, icons::Icon::StopTimer).clicked() {
-                app.stop_timer();
-            }
+    }
+    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+        if ui.button("Settings").clicked() {
+            app.open_settings();
         }
-        if let Some(player) = &view.player {
-            // What plays, wherever you are in the list, with a button to stop or resume it.
-            ui.separator();
-            if icons::button(ui, icons::play_or_pause(player.playing)).clicked() {
-                app.play_or_pause();
-            }
-            let mut name = RichText::new(&player.project_name);
-            if player.playing {
-                name = name.color(palette::PLAYING);
-            }
-            ui.label(name).on_hover_text(&player.file_name);
-            ui.label(RichText::new(&player.time).color(palette::TEXT_DIM));
+        if ui.button("Refresh").clicked() {
+            app.refresh();
         }
-        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            // Top right corner, the trailing end where status sits on macOS: Live, while it runs.
-            if let Some(live) = &view.live {
-                live_status(ui, live);
-                ui.separator();
-            }
-            if ui.button("Settings").clicked() {
-                app.open_settings();
-            }
-            if ui.button("Refresh").clicked() {
-                app.refresh();
-            }
-            let mut text = app.filter_text().to_owned();
-            let edit = TextEdit::singleline(&mut text)
-                .hint_text(match view.mode() {
-                    Mode::Projects => "name or label",
-                    Mode::Labels => "label",
-                })
-                .desired_width(200.0);
-            // Right-to-left: the field is added first so its label lands to its left.
-            let field = ui.add(edit);
-            let label = ui.label("Filter");
-            if field.labelled_by(label.id).changed() {
-                app.set_filter_text(text);
-            }
-        });
     });
+}
+
+/// The second row: the filter, then the timer and the player, and Live's status on the right.
+fn activity(ui: &mut egui::Ui, app: &mut App, view: &ListView) {
+    let label = ui.label("Filter");
+    let mut text = app.filter_text().to_owned();
+    let edit = TextEdit::singleline(&mut text)
+        .hint_text(match view.mode() {
+            Mode::Projects => "name or label",
+            Mode::Labels => "label",
+        })
+        .desired_width(200.0);
+    if ui.add(edit).labelled_by(label.id).changed() {
+        app.set_filter_text(text);
+    }
+    if let Some(timer) = &view.timer {
+        // The timer, wherever you are in the list: its project, total time and controls.
+        ui.separator();
+        let pause_or_resume = if timer.running {
+            icons::Icon::PauseTimer
+        } else {
+            icons::Icon::ResumeTimer
+        };
+        if icons::button(ui, pause_or_resume).clicked() {
+            app.pause_or_resume_timer();
+        }
+        let mut name = RichText::new(&timer.project_name);
+        let mut time = RichText::new(&timer.time).color(palette::TEXT_DIM);
+        if timer.running {
+            name = name.color(palette::PLAYING);
+            time = time.color(palette::PLAYING);
+        }
+        ui.label(name);
+        ui.label(time);
+        if icons::button(ui, icons::Icon::StopTimer).clicked() {
+            app.stop_timer();
+        }
+    }
+    if let Some(player) = &view.player {
+        // What plays, wherever you are in the list, with a button to stop or resume it.
+        ui.separator();
+        if icons::button(ui, icons::play_or_pause(player.playing)).clicked() {
+            app.play_or_pause();
+        }
+        let mut name = RichText::new(&player.project_name);
+        if player.playing {
+            name = name.color(palette::PLAYING);
+        }
+        ui.label(name).on_hover_text(&player.file_name);
+        ui.label(RichText::new(&player.time).color(palette::TEXT_DIM));
+    }
+    if let Some(live) = &view.live {
+        // The trailing end, where status sits on macOS: Live, while it runs.
+        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            live_status(ui, live);
+        });
+    }
 }
 
 /// A dot and "Live · <loaded project>"; green when known, dimmed when what Live has is unknown.

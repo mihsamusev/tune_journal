@@ -229,6 +229,7 @@ fn tab_counts_stay_totals_while_a_category_is_shown() {
         labels,
         [
             ("All 3", false),
+            ("Raw ideas 0", false),
             ("In progress 2", true),
             ("Done 0", false),
             ("Released 1", false)

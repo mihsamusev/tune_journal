@@ -248,7 +248,7 @@ mod tests {
         let path = dir.join("config.json");
         let text = format!(
             r#"{{"version": 1, "vault_root": "{}",
-                "categories": {{"in_progress": ["wip"], "done": ["done"], "released": ["out"]}}}}"#,
+                "categories": {{"raw_ideas": ["raw"], "in_progress": ["wip"], "done": ["done"], "released": ["out"]}}}}"#,
             vault.display()
         );
         fs::write(&path, text).unwrap();
@@ -273,7 +273,7 @@ mod tests {
     #[test]
     fn config_with_existing_folders_loads() {
         let dir = tempfile::tempdir().unwrap();
-        for folder in ["wip", "done", "out"] {
+        for folder in ["raw", "wip", "done", "out"] {
             fs::create_dir(dir.path().join(folder)).unwrap();
         }
         let path = write_config(dir.path(), dir.path());
@@ -304,6 +304,7 @@ mod tests {
     #[test]
     fn a_missing_stage_folder_keeps_what_was_read_and_names_the_folder() {
         let dir = tempfile::tempdir().unwrap();
+        fs::create_dir(dir.path().join("raw")).unwrap();
         fs::create_dir(dir.path().join("wip")).unwrap();
         let path = write_config(dir.path(), dir.path());
         let (file, error) = problem(load(&path, dir.path()));
@@ -319,6 +320,7 @@ mod tests {
     #[test]
     fn a_file_where_a_stage_folder_should_be_is_not_offered_for_creation() {
         let dir = tempfile::tempdir().unwrap();
+        fs::create_dir(dir.path().join("raw")).unwrap();
         fs::write(dir.path().join("wip"), "a file").unwrap();
         let path = write_config(dir.path(), dir.path());
         let (_, error) = problem(load(&path, dir.path()));
@@ -335,6 +337,7 @@ mod tests {
     fn missing_folders_are_listed_then_created_empty() {
         let dir = tempfile::tempdir().unwrap();
         let store = FsConfigStore::new(dir.path().join("config.json"), dir.path().to_owned());
+        fs::create_dir(dir.path().join("raw")).unwrap();
         fs::create_dir(dir.path().join("wip")).unwrap();
         let config = ConfigFile::from_json(
             &fs::read_to_string(write_config(dir.path(), dir.path())).unwrap(),

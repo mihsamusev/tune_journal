@@ -216,12 +216,13 @@ mod tests {
 
     fn vault() -> Vault {
         let dir = tempfile::tempdir().unwrap();
-        for stage in ["wip", "done", "out"] {
+        for stage in ["raw", "wip", "done", "out"] {
             fs::create_dir(dir.path().join(stage)).unwrap();
         }
         let layout = Layout::new(
             dir.path().to_owned(),
             &[
+                (Category::RawIdeas, vec!["raw".to_owned()]),
                 (Category::InProgress, vec!["wip".to_owned()]),
                 (Category::Done, vec!["done".to_owned()]),
                 (Category::Released, vec!["out".to_owned()]),

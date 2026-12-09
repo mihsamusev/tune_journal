@@ -161,7 +161,8 @@ impl FakeConfigStore {
         "/vault".clone_into(&mut file.vault_root);
         *store.file.borrow_mut() = Some(file);
         store.folders.borrow_mut().extend(
-            ["__in_progress", "__done", "__released"].map(|name| Path::new("/vault").join(name)),
+            ["__raw_ideas", "__in_progress", "__done", "__released"]
+                .map(|name| Path::new("/vault").join(name)),
         );
         store
     }

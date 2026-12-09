@@ -9,6 +9,8 @@ use super::bounce::{BouncePattern, default_patterns};
 /// A project's completion stage. For now categories differ only in which folders hold them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Category {
+    /// Sketches not yet taken further.
+    RawIdeas,
     /// Being worked on.
     InProgress,
     /// Finished but not released.
@@ -19,11 +21,12 @@ pub enum Category {
 
 impl Category {
     /// Every category, in display order.
-    pub const ALL: [Self; 3] = [Self::InProgress, Self::Done, Self::Released];
+    pub const ALL: [Self; 4] = [Self::RawIdeas, Self::InProgress, Self::Done, Self::Released];
 
     /// Name shown in the UI.
     pub const fn label(self) -> &'static str {
         match self {
+            Self::RawIdeas => "Raw ideas",
             Self::InProgress => "In progress",
             Self::Done => "Done",
             Self::Released => "Released",
@@ -33,6 +36,7 @@ impl Category {
     /// Key used in the config file.
     pub const fn config_key(self) -> &'static str {
         match self {
+            Self::RawIdeas => "raw_ideas",
             Self::InProgress => "in_progress",
             Self::Done => "done",
             Self::Released => "released",
@@ -166,6 +170,7 @@ mod tests {
         list.iter().map(|name| (*name).to_owned()).collect()
     }
 
+    /// A layout with the raw ideas folder `__raw` and these folders for the other categories.
     fn layout(
         in_progress: &[&str],
         done: &[&str],
@@ -174,6 +179,7 @@ mod tests {
         Layout::new(
             PathBuf::from("/vault"),
             &[
+                (Category::RawIdeas, names(&["__raw"])),
                 (Category::InProgress, names(in_progress)),
                 (Category::Done, names(done)),
                 (Category::Released, names(released)),
@@ -188,6 +194,7 @@ mod tests {
         assert_eq!(
             paths,
             [
+                (Category::RawIdeas, PathBuf::from("/vault/__raw")),
                 (Category::InProgress, PathBuf::from("/vault/__wip")),
                 (Category::InProgress, PathBuf::from("/vault/__ideas")),
                 (Category::Done, PathBuf::from("/vault/__done")),

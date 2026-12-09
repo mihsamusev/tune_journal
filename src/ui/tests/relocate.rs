@@ -45,6 +45,24 @@ fn move_to_done_moves_the_project() {
     assert_eq!(moves(&mover), [(PathBuf::from(ORC), to)]);
 }
 
+#[test]
+fn a_project_moved_to_raw_ideas_and_back_returns_to_its_stage_folder() {
+    let (mut harness, mover) = window_with_mover();
+    harness
+        .get_by_role_and_label(Role::Button, "Raw ideas")
+        .click();
+    harness.run();
+    let raw = PathBuf::from("/vault/__raw_ideas/orc clouds Project");
+    harness
+        .get_by_role_and_label(Role::Button, "In progress")
+        .click();
+    harness.run();
+    assert_eq!(
+        moves(&mover),
+        [(PathBuf::from(ORC), raw.clone()), (raw, PathBuf::from(ORC))]
+    );
+}
+
 /// Clicks Rename and types `typed` after the name.
 fn type_after_the_name(harness: &mut Harness<'_, App>, typed: &str) {
     harness.get_by_label("Rename").click();
