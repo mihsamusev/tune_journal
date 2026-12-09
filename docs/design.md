@@ -64,6 +64,7 @@ What the design must handle, from `~/Music/Ableton/Projects` (2026-12-03):
 | **Interval** | A closed span of worked time (`start`, `end`) on one project. |
 | **Total time** | Earlier time (6.3) plus the sum of intervals, plus the running span if a timer is running. |
 | **Last edited** | Newest modification time among the project's sets. |
+| **Label** | A named group of projects that loosely stands for one release (a single, an EP, an album). It has its own ID and an ordered list of projects, its tracklist. A project is on at most one label. |
 
 ## 4. Configuration
 
@@ -281,6 +282,63 @@ the colours are constants in the app, and the font is an open font bundled with 
 - Holding Space or ⌘E acts once (the key's repeats are ignored); holding an arrow keeps moving or seeking.
 - They are listed in faint text on the right of the footer, as Live lists them in its status bar.
 
+### 5.5 Labels
+
+A label loosely stands for one release. Labels are independent of the stages: a label does not move
+its projects, and moving a project keeps its label.
+
+```
+┌───────────────────────────────────────────────────────────────────────────────────────┐
+│ [Projects] [Labels]  [+ New label]  ____                       ● orc clouds 00:41 ❚❚ ■ │
+├──────────────────────────────────────────────┬────────────────────────────────────────┤
+│ Name ▴           Tracks  Time Spent          │ Winter EP ✎                  [Delete]  │
+│ Winter EP             3       48:02          │ 3 tracks · Time Spent 48:02            │
+│ Neurons single        1        4:15          │ 1  orc clouds      In progress  12:40 ↑↓ → × │
+│                                              │ 2  last 2 neurons  In progress  04:15 ↑↓ → × │
+│                                              │ 3  summoner        (not found)  31:02 ↑↓   × │
+└──────────────────────────────────────────────┴────────────────────────────────────────┘
+```
+
+- **Two modes.** A **Projects | Labels** switch at the left of the header. Projects mode is the
+  window as described above. Labels mode keeps the same two panes: the list of labels on the
+  left, the selected label's details on the right. The header's timer and player stay in both. In
+  Labels mode the category tabs are hidden and the filter box filters labels by name. Each mode
+  keeps its own selection and filter text when you switch.
+- **Label column.** In Projects mode, the list's first column is **Label**: the label's name, or `—`.
+  It sorts like the other columns (by name, ties by last edited, newest first), and the name filter also matches
+  label names, so typing a label's name lists its projects.
+- **Label in the detail pane.** A **Label** row under the category: a drop-down with **None** and every
+  label, A to Z. Choosing a label moves the project off its old label, if any, onto the end of the new
+  label's tracklist. **None** takes it off its label. When a label is set, an arrow icon after the
+  drop-down ("Show label") switches to Labels mode with that label selected. Labels cannot be
+  created here: **New label** is only in Labels mode. With no labels yet, the drop-down holds only
+  **None**, and its hover text says labels are made in Labels mode. It is disabled for a copied
+  project (duplicate ID), like Move.
+- **Labels list.** Columns **Name**, **Tracks** (count) and **Time Spent** (the sum over its tracks,
+  ones that are not found included). Sortable, Name A to Z by default.
+- **New label.** A **New label** button in the header, in Labels mode only, puts a name field at the
+  top of the list. Enter creates the label and selects it. Escape, or clicking elsewhere, cancels.
+  The name is trimmed. An empty name, or one another label already has (ignoring case), shows in red
+  under the field, and editing goes on.
+- **Label details.** The name, with a pencil to rename it (the same field and rules as New label).
+  Under it, "3 tracks · Time Spent 48:02". Then the tracklist, numbered, each row showing name,
+  category and Time Spent, with icons for:
+  - ↑ / ↓ ("Move up", "Move down") to reorder; disabled at the ends.
+  - → ("Show project"): switches to Projects mode and selects the project. It clears the filter
+    and selects the **All** tab when either would hide the row, and scrolls the row into view.
+  - × ("Remove from label"): takes the project off the label. The project itself is untouched.
+- **Delete.** A **Delete** button on the label's details asks first ("Delete Winter EP? Its 3
+  tracks stay, without a label."). Deleting removes the label and nothing else.
+- **Tracks that are not found.** A project on a label that the last scan did not find (deleted, or
+  moved out of the scanned stage folders) stays on the label, dimmed, with "(not found)" for its
+  category and no → icon. Its name comes from the journal's `last_path` (6.1); without one it
+  reads "Unknown project". × still removes it. If the project shows up again, it is back on its
+  label with nothing to do, since assignments use its ID.
+- **Keys.** In Labels mode, ↑ / ↓ walk the labels list. Space and ← / → work on the player as in
+  Projects mode, with no selected row to play.
+- **Wording.** In this view a label's projects are called "tracks", which is what a release lists.
+  Everywhere else the app still says "project".
+
 ## 6. Data
 
 ### 6.0 What is written where
@@ -292,6 +350,7 @@ the colours are constants in the app, and the font is an open font bundled with 
 | Project ID | `<project>/.tune_journal-id` | first scan of a project without one (or with one under its earlier name, renamed) |
 | Notes | `<project>/tune_journal.md` | 1 s after typing stops, on selection change, on quit |
 | Last edited | not stored: read from the sets' mtimes on each scan | never (the app never touches `.als` files) |
+| Labels and their tracklists | `labels.json` next to the journal | every create, rename, delete, assignment, removal and reorder (6.6) |
 | Ableton's `Log.txt` | its own location | never: read-only |
 
 ### 6.1 Journal store
@@ -383,6 +442,32 @@ exclusive OS file lock (`File::try_lock`, std) on `lock` next to the journal. If
 the app shows "already running" on its error screen and touches no file. The OS releases the lock when
 the process ends, even on a crash, so there is no stale lock to clear. A `--config` copy elsewhere has
 its own journal and lock, so a trial run works beside the normal app.
+
+### 6.6 Labels store
+
+`labels.json`, next to the journal, written atomically like the journal (E5):
+
+```json
+{
+  "version": 1,
+  "labels": [
+    { "id": "9c1e…", "name": "Winter EP", "tracks": ["3f2a…", "b71d…", "04ce…"] }
+  ]
+}
+```
+
+- Labels have their own file because they belong to the vault as a whole, not to one project, and
+  because it keeps the timer's crash-safe journal out of it. Tracks are project IDs, so a label
+  follows its projects through moves and renames.
+- `tracks` is the tracklist, in order. A label's own UUID means renaming it changes only `name`.
+- Checked at load and parsed into domain types (T3): names are trimmed, not empty, and unique
+  ignoring case. No project ID appears twice, in one label or across labels. Unknown fields are
+  refused and new fields bump `version`, as for the journal (6.1).
+- No file means no labels: it is written on the first change.
+- A file that cannot be read or is invalid is handled as the journal is: the app shows its error
+  screen naming the file and writes nothing, so the labels are never overwritten.
+- A failed save shows in the problem banner. The change stays in memory and the save is retried on
+  the next label change and on quit.
 
 ## 7. Filesystem operations
 
@@ -516,6 +601,10 @@ live. `ui/` stays thin, with a few `egui_kittest` snapshot tests of the list and
   WAV and two 1 s silent mp3s in `tests/fixtures/` (with and without a length header), including
   opening at the very end; playing through the real device is opt-in (`cargo test -- --ignored`).
 - **Config:** each validation error names the file and the field.
+- **Labels (domain, pure):** assigning moves a project off its old label onto the end of the new one;
+  unique names ignoring case; delete and remove leave projects untouched; reorder at the ends does
+  nothing. Proptest: for any sequence of label commands, no project is on two labels and every name
+  stays unique. The store refuses duplicates and unknown fields, and save then load is identity.
 - **UI, in three layers:**
   1. *View model:* `insta` text snapshots of what the controller hands the UI (rows, labels,
      formatted values). Runs everywhere.
@@ -556,6 +645,11 @@ Added after the milestones, one PR each:
   already there; curl marks nothing as quarantined, so Gatekeeper lets the unnotarized app open.
 - **No old tool:** the one-time import of an earlier timer's data was removed, and the ID marker got
   its own name (`.tune_journal-id`, renamed on scan).
+
+Planned:
+
+- **Labels** (5.5, 6.6): the domain and store; then the Label column and the detail drop-down;
+  then Labels mode. Possibly one PR each.
 
 ## 11. After the MVP
 
