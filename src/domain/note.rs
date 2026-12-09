@@ -1,17 +1,29 @@
-//! A project's note while it is being edited (design 6.4): what is on disk, what is typed, and when
-//! the typed text is due to be saved.
+//! A note while it is being edited (design 6.4): whose it is, what is on disk, what is typed, and
+//! when the typed text is due to be saved.
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use jiff::{SignedDuration, Timestamp};
+
+use super::ids::LabelId;
 
 /// How long typing must pause before the note is saved.
 pub const SAVE_DELAY: SignedDuration = SignedDuration::from_secs(1);
 
-/// The note of one project folder, open in the editor.
+/// Whose note it is: the store keeps a project's note in its folder and a label's next to the
+/// labels (design 6.4).
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub enum NoteOwner {
+    /// The project in this folder.
+    Project(PathBuf),
+    /// A label.
+    Label(LabelId),
+}
+
+/// One note, open in the editor.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NoteDraft {
-    folder: PathBuf,
+    owner: NoteOwner,
     /// The note file's content as last read or written; `None` when there is no file.
     on_disk: Option<String>,
     text: String,
@@ -20,19 +32,19 @@ pub struct NoteDraft {
 }
 
 impl NoteDraft {
-    /// The note of `folder` as found on disk (`None`: no note file yet).
-    pub fn opened(folder: PathBuf, on_disk: Option<String>) -> Self {
+    /// The note of `owner` as found on disk (`None`: no note file yet).
+    pub fn opened(owner: NoteOwner, on_disk: Option<String>) -> Self {
         Self {
             text: on_disk.clone().unwrap_or_default(),
-            folder,
+            owner,
             on_disk,
             edited_at: None,
         }
     }
 
-    /// The project folder the note belongs to.
-    pub fn folder(&self) -> &Path {
-        &self.folder
+    /// Whose note it is.
+    pub fn owner(&self) -> &NoteOwner {
+        &self.owner
     }
 
     /// The text in the editor.
@@ -91,9 +103,12 @@ impl NoteDraft {
         }
     }
 
-    /// The project folder moved (the note file with it); unsaved text stays and saves there.
+    /// The project folder moved (the note file with it); unsaved text stays and saves there. A
+    /// label's note does not move.
     pub fn moved_to(&mut self, folder: PathBuf) {
-        self.folder = folder;
+        if let NoteOwner::Project(old) = &mut self.owner {
+            *old = folder;
+        }
     }
 
     /// Accepts the current disk content as known, so the next save overwrites it.
@@ -111,7 +126,10 @@ mod tests {
     }
 
     fn draft(on_disk: Option<&str>) -> NoteDraft {
-        NoteDraft::opened("/vault/a".into(), on_disk.map(str::to_owned))
+        NoteDraft::opened(
+            NoteOwner::Project("/vault/a".into()),
+            on_disk.map(str::to_owned),
+        )
     }
 
     #[test]

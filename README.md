@@ -57,7 +57,7 @@ rename its folder, from the detail pane; a taken name is refused.
 ![Renaming](tests/snapshots/renaming_to_a_taken_name.png)
 
 **Labels.** Group projects into releases: make, rename and delete labels in Labels mode, order each
-label's tracklist, and give a project its label from the detail pane.
+label's tracklist, keep a note on the release, and give a project its label from the detail pane.
 ![Labels mode](tests/snapshots/labels_mode_with_a_label_selected.png)
 
 **Settings.** A form on first run and from the header: vault, stage folders and bounce name

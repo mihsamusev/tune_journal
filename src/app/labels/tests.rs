@@ -9,7 +9,9 @@ use crate::app::{Adapters, LabelsView, ListView};
 use crate::domain::category::Category;
 use crate::domain::ids::Seconds;
 use crate::domain::journal::{Journal, ProjectRecord};
-use crate::testing::{FakeLabelStore, FakeScanner, FakeStore, adapters, found, id, layout};
+use crate::testing::{
+    FakeClock, FakeLabelStore, FakeNotes, FakeScanner, FakeStore, adapters, found, id, layout,
+};
 
 struct Fixture {
     app: App,
@@ -25,6 +27,11 @@ fn fixture() -> Fixture {
 
 /// [`fixture`] with projects `also_on_winter` after a and b on "Winter EP".
 fn fixture_with(also_on_winter: &[u128]) -> Fixture {
+    fixture_over(also_on_winter, FakeNotes::default(), FakeClock::default())
+}
+
+/// [`fixture_with`], its notes in `notes` and its time from `clock`.
+fn fixture_over(also_on_winter: &[u128], notes: FakeNotes, clock: FakeClock) -> Fixture {
     let scanner = FakeScanner::default();
     scanner.0.borrow_mut().extend([
         found(1, "a Project", Category::InProgress, 300),
@@ -60,6 +67,8 @@ fn fixture_with(also_on_winter: &[u128]) -> Fixture {
         layout(),
         Adapters {
             labels: Box::new(store.clone()),
+            notes: Box::new(notes),
+            clock: Box::new(clock),
             ..adapters(scanner, journal)
         },
     )
@@ -386,11 +395,15 @@ fn quitting_saves_labels_a_failed_save_left_unsaved() {
 }
 
 #[test]
-fn edit_preview_leaves_the_hidden_note_alone_in_labels_mode() {
-    let Fixture { mut app, .. } = fixture();
+fn edit_preview_in_labels_mode_leaves_the_hidden_project_note_alone() {
+    let Fixture {
+        mut app, winter, ..
+    } = fixture();
     app.select("/vault/__in_progress/a Project".into());
     let before = view(&app).detail.unwrap().note.body;
     app.show_mode(Mode::Labels);
+    app.switch_note_mode();
+    app.select_label(winter);
     app.switch_note_mode();
     app.show_mode(Mode::Projects);
     assert_eq!(view(&app).detail.unwrap().note.body, before);
@@ -412,4 +425,5 @@ fn a_close_waits_while_labels_are_unsaved() {
     assert!(app.can_quit());
 }
 
+mod notes;
 mod picker;

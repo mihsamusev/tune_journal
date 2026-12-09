@@ -338,8 +338,12 @@ its projects, and moving a project keeps its label.
   - → ("Show project"): switches to Projects mode and selects the project. It clears the filter
     and selects the **All** tab when either would hide the row, and scrolls the row into view.
   - × ("Remove from label"): takes the project off the label. The project itself is untouched.
+- **Label note.** Under the tracklist, a **Notes** section about the label as a whole: the same
+  editor as a project's (Preview/Edit, ⌘E, checkboxes, saved 1 s after typing stops), with the same
+  rules (6.4). Choosing another label saves it first; if that fails, the label stays selected.
 - **Delete.** A **Delete** button on the label's details asks first ("Delete Winter EP? Its 3
-  tracks stay, without a label."). Deleting removes the label and nothing else.
+  tracks stay, without a label."; when the label's note has text, "Its note is deleted." is added).
+  Deleting removes the label and its note, and nothing else.
 - **Tracks that are not found.** A project on a label that the last scan did not find (deleted, or
   moved out of the scanned stage folders) stays on the label, dimmed, with "(not found)" for its
   category and no → icon. Its name comes from the journal's `last_path` (6.1); without one it
@@ -360,6 +364,7 @@ its projects, and moving a project keeps its label.
 | Config | `~/Library/Application Support/tune_journal/config.json` | Save in the settings window (4.1); or by hand |
 | Project ID | `<project>/.tune_journal-id` | first scan of a project without one (or with one under its earlier name, renamed) |
 | Notes | `<project>/tune_journal.md` | 1 s after typing stops, on selection change, on quit |
+| Label notes | `label_notes/<label id>.md` next to `labels.json` | as project notes |
 | Last edited | not stored: read from the sets' mtimes on each scan | never (the app never touches `.als` files) |
 | Labels and their tracklists | `labels.json` next to the journal | every create, rename, delete, assignment, removal and reorder (6.6) |
 | Ableton's `Log.txt` | its own location | never: read-only |
@@ -433,6 +438,12 @@ Notes live in `<project>/tune_journal.md`, a plain Markdown file in the project 
 the project, is readable without the app, and survives loss of `journal.json`. The file is created only
 when the first note is saved. It is written atomically through the store adapter, and never into a
 missing folder: a project moved or deleted meanwhile is not recreated around its note.
+
+A label's note lives in `label_notes/<label id>.md` next to `labels.json`, as labels have no folder.
+The `label_notes` folder is created with the first label note; the file goes when its label's
+deletion is saved to `labels.json` (not before, so a note is never lost while its label remains). Everything below holds for both kinds of note. The selected project's and the selected
+label's notes are open at once, each in its mode's detail pane; both are saved on focus loss, rescan
+and quit.
 
 Saving also happens when the window loses focus and before a rescan. The note never overwrites text
 the user has not seen, and typed text is never dropped silently:
@@ -665,6 +676,8 @@ Planned:
 
 - **Labels** (5.5, 6.6), one PR each: the domain, `labels.json` and the Label column (done);
   Labels mode (done); the detail drop-down and the link from a project to its label (done).
+- **Label notes and durations:** a note per label (5.5, 6.4); then each project's duration, read
+  from its latest bounce, in the Projects list and totalled per label.
 
 ## 11. After the MVP
 

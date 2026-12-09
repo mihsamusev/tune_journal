@@ -6,8 +6,10 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use crate::domain::category::Layout;
+use crate::domain::ids::LabelId;
 use crate::domain::journal::Journal;
 use crate::domain::labels::Labels;
+use crate::domain::note::NoteOwner;
 use crate::store::config::ConfigFile;
 use crate::store::config_file::{ConfigError, ConfigStore, FolderError, Loaded};
 use crate::store::journal_file::{JournalStore, StoreError};
@@ -50,7 +52,7 @@ impl JournalStore for FakeStore {
 /// Notes in memory, keyed by project folder. Reads and writes can be made to fail.
 #[derive(Debug, Clone, Default)]
 pub struct FakeNotes {
-    pub files: Rc<RefCell<BTreeMap<PathBuf, String>>>,
+    pub files: Rc<RefCell<BTreeMap<NoteOwner, String>>>,
     pub writes: Rc<Cell<usize>>,
     pub fail_reads: Rc<Cell<bool>>,
     pub fail_writes: Rc<Cell<bool>>,
@@ -58,50 +60,86 @@ pub struct FakeNotes {
     pub gone: Rc<RefCell<Vec<PathBuf>>>,
 }
 
+fn project(folder: &str) -> NoteOwner {
+    NoteOwner::Project(folder.into())
+}
+
 impl FakeNotes {
     /// The note of `folder` as a file, as another editor would leave it.
     pub fn put(&self, folder: &str, text: &str) {
         self.files
             .borrow_mut()
-            .insert(folder.into(), text.to_owned());
+            .insert(project(folder), text.to_owned());
     }
 
     /// The project folder moved, with its note file.
     pub fn move_folder(&self, from: &str, to: &str) {
-        let note = self.files.borrow_mut().remove(Path::new(from));
+        let note = self.files.borrow_mut().remove(&project(from));
         if let Some(note) = note {
-            self.files.borrow_mut().insert(to.into(), note);
+            self.files.borrow_mut().insert(project(to), note);
         }
         self.gone.borrow_mut().push(from.into());
     }
 
     pub fn get(&self, folder: &str) -> Option<String> {
-        self.files.borrow().get(Path::new(folder)).cloned()
+        self.files.borrow().get(&project(folder)).cloned()
+    }
+
+    /// The note of label `id`, as a file.
+    pub fn label(&self, id: LabelId) -> Option<String> {
+        self.files.borrow().get(&NoteOwner::Label(id)).cloned()
+    }
+
+    /// The note of label `id` as another editor would leave it.
+    pub fn put_label(&self, id: LabelId, text: &str) {
+        self.files
+            .borrow_mut()
+            .insert(NoteOwner::Label(id), text.to_owned());
+    }
+
+    fn path(owner: &NoteOwner) -> PathBuf {
+        match owner {
+            NoteOwner::Project(folder) => folder.join(NOTE_FILE),
+            NoteOwner::Label(id) => PathBuf::from(format!("/app/label_notes/{id}.md")),
+        }
     }
 }
 
 impl NoteStore for FakeNotes {
-    fn read(&self, folder: &Path) -> Result<Option<String>, NoteError> {
+    fn read(&self, owner: &NoteOwner) -> Result<Option<String>, NoteError> {
         if self.fail_reads.get() {
             return Err(NoteError::Read {
-                path: folder.join(NOTE_FILE),
+                path: Self::path(owner),
                 source: std::io::Error::other("not UTF-8"),
             });
         }
-        Ok(self.files.borrow().get(folder).cloned())
+        Ok(self.files.borrow().get(owner).cloned())
     }
 
-    fn write(&self, folder: &Path, text: &str) -> Result<(), NoteError> {
-        if self.fail_writes.get() || self.gone.borrow().iter().any(|gone| gone == folder) {
+    fn write(&self, owner: &NoteOwner, text: &str) -> Result<(), NoteError> {
+        let gone = matches!(owner, NoteOwner::Project(folder)
+            if self.gone.borrow().iter().any(|gone| gone == folder));
+        if self.fail_writes.get() || gone {
             return Err(NoteError::Write {
-                path: folder.join(NOTE_FILE),
+                path: Self::path(owner),
                 source: std::io::Error::other("folder is gone"),
             });
         }
         self.files
             .borrow_mut()
-            .insert(folder.to_owned(), text.to_owned());
+            .insert(owner.clone(), text.to_owned());
         self.writes.set(self.writes.get() + 1);
+        Ok(())
+    }
+
+    fn delete(&self, owner: &NoteOwner) -> Result<(), NoteError> {
+        if self.fail_writes.get() {
+            return Err(NoteError::Delete {
+                path: Self::path(owner),
+                source: std::io::Error::other("no permission"),
+            });
+        }
+        self.files.borrow_mut().remove(owner);
         Ok(())
     }
 }

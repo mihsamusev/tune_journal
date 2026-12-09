@@ -321,8 +321,9 @@ fn file_row(
 }
 
 /// The note: rendered (ticking a checkbox goes to the controller) or in the editor, with the
-/// Edit/Preview button. Every change goes to the controller, which decides when to save.
-fn note(ui: &mut egui::Ui, app: &mut App, note: &NoteView) {
+/// Edit/Preview button. Every change goes to the controller, which decides when to save. Shared by
+/// the project and label detail panes.
+pub fn note(ui: &mut egui::Ui, app: &mut App, note: &NoteView) {
     let label = ui
         .horizontal(|ui| {
             let label = ui.label(RichText::new("Notes").color(palette::TEXT_DIM));
@@ -385,7 +386,7 @@ fn preview(ui: &mut egui::Ui, app: &mut App, blocks: &[Block]) {
 }
 
 fn editor(ui: &mut egui::Ui, app: &mut App, note: &NoteView, label: egui::Id) {
-    let id = ui.make_persistent_id("note editor");
+    let id = ui.make_persistent_id(("note editor", &note.owner));
     let mut text = note.text.clone();
     if note.editable() && continue_list(ui, id, &mut text) {
         app.edit_note(text.clone());

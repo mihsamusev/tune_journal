@@ -5,6 +5,9 @@ use crate::domain::markdown::Block;
 /// The note editor.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct NoteView {
+    /// Whose note it is (a project folder or a label ID), so each note keeps its own editor state:
+    /// undo never brings back another note's text.
+    pub owner: String,
     /// The editor's text.
     pub text: String,
     /// Why the note is not saved, if it is not; the message to show.
