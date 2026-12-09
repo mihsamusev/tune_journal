@@ -411,3 +411,5 @@ fn a_close_waits_while_labels_are_unsaved() {
     app.save_labels();
     assert!(app.can_quit());
 }
+
+mod picker;

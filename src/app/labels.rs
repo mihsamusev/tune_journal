@@ -210,6 +210,37 @@ impl App {
         self.scroll_to_selection = true;
     }
 
+    /// The detail pane's Label drop-down: puts the selected project on the end of `label`'s
+    /// tracklist, or takes it off its label (`None`). Not for a copied project, whose ID two
+    /// folders share.
+    pub fn assign_selected_label(&mut self, label: Option<LabelId>) {
+        let Some(project) = self.selected_project() else {
+            return;
+        };
+        if project.issue.is_none() {
+            let id = project.id;
+            self.change_labels(|labels| labels.assign(id, label));
+        }
+    }
+
+    /// → after the Label drop-down: Labels mode with the selected project's label selected and
+    /// scrolled into view; the labels filter is cleared if it would hide it.
+    pub fn show_label(&mut self) {
+        let Some(label) = self
+            .selected_project()
+            .and_then(|project| self.labels.label_of(project.id))
+        else {
+            return;
+        };
+        let id = label.id();
+        if !self.labels_screen.query.matches(label) {
+            self.labels_screen.query.text.clear();
+        }
+        self.mode = Mode::Labels;
+        self.select_label(id);
+        self.scroll_to_selection = true;
+    }
+
     /// Whether the list must scroll to the selection this frame; asking clears it.
     pub fn take_scroll_to_selection(&mut self) -> bool {
         std::mem::take(&mut self.scroll_to_selection)

@@ -6,7 +6,7 @@ use crate::domain::ids::{LabelId, ProjectId, Seconds};
 use crate::domain::labels::Label;
 use crate::domain::labels::listing::LabelColumn;
 use crate::domain::listing::SortDirection;
-use crate::domain::project::display_name;
+use crate::domain::project::{Project, display_name};
 
 /// The Labels list and the selected label.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -83,6 +83,41 @@ pub struct TrackView {
     pub can_move_down: bool,
 }
 
+/// The detail pane's Label row: a drop-down of every label, and → to the chosen one.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LabelPickerView {
+    /// The label the project is on, if any.
+    pub chosen: Option<LabelId>,
+    /// Its name, or "None".
+    pub chosen_name: String,
+    /// Every label, A to Z. Labels are made only in Labels mode, so there is no "New label" here.
+    pub options: Vec<(LabelId, String)>,
+    /// Whether it can be used, and what hovering says.
+    pub state: PickerState,
+}
+
+/// Whether the Label drop-down can be used.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PickerState {
+    /// It can.
+    Enabled,
+    /// It can, but there is no label to choose yet; hovering says where labels are made.
+    NoLabels,
+    /// It cannot (a copied project); hovering says why.
+    Refused(&'static str),
+}
+
+impl PickerState {
+    /// What hovering the drop-down says, if anything.
+    pub fn hint(&self) -> Option<&'static str> {
+        match self {
+            Self::Enabled => None,
+            Self::NoLabels => Some("Labels are made in Labels mode."),
+            Self::Refused(reason) => Some(reason),
+        }
+    }
+}
+
 /// What a track that the last scan did not find shows as its category.
 const NOT_FOUND: &str = "(not found)";
 
@@ -135,6 +170,30 @@ impl App {
                         count(label.tracks().len(), "track")
                     )
                 }),
+        }
+    }
+
+    /// The Label row for `project`.
+    pub(super) fn label_picker(&self, project: &Project) -> LabelPickerView {
+        let chosen = self.labels.label_of(project.id);
+        let mut options: Vec<(LabelId, String)> = self
+            .labels
+            .iter()
+            .map(|label| (label.id(), label.name().to_owned()))
+            .collect();
+        options.sort_by_key(|(_, name)| name.to_lowercase());
+        let state = if project.issue.is_some() {
+            PickerState::Refused(super::super::COPIED_PROJECT)
+        } else if options.is_empty() {
+            PickerState::NoLabels
+        } else {
+            PickerState::Enabled
+        };
+        LabelPickerView {
+            chosen: chosen.map(Label::id),
+            chosen_name: chosen.map_or_else(|| "None".to_owned(), |label| label.name().to_owned()),
+            options,
+            state,
         }
     }
 

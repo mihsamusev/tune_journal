@@ -201,3 +201,16 @@ fn delete_label_asks_first() {
     harness.run();
     snapshot(&mut harness, "delete_label_asks_first");
 }
+
+/// The Label drop-down open on a project with no label.
+#[test]
+fn label_drop_down_open() {
+    let mut app = app_over(sample_scanner());
+    app.select("/vault/__released/summoner".into());
+    let mut harness = harness(rendering(), app);
+    harness
+        .get_by_role_and_label(egui::accesskit::Role::ComboBox, "Label")
+        .click();
+    harness.run();
+    snapshot(&mut harness, "label_drop_down_open");
+}

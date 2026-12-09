@@ -17,9 +17,9 @@ pub use live::LIVE_POLL;
 pub use settings::{Launch, Opener, SettingsField, SettingsForm, SettingsView, Setup};
 pub use timer::{TimerControls, TimerView};
 pub use view::{
-    BounceView, DetailView, LabelDetailView, LabelNameView, LabelRowView, LabelsView, ListView,
-    LiveNote, LiveView, NoteBody, NoteView, NoteViewProblem, PlayerView, RenameView, RowView,
-    SaveStatus, SetView, TabView, TrackView,
+    BounceView, DetailView, LabelDetailView, LabelNameView, LabelPickerView, LabelRowView,
+    LabelsView, ListView, LiveNote, LiveView, NoteBody, NoteView, NoteViewProblem, PickerState,
+    PlayerView, RenameView, RowView, SaveStatus, SetView, TabView, TrackView,
 };
 
 use std::path::PathBuf;
@@ -327,6 +327,9 @@ impl App {
         self.renaming = None;
     }
 }
+
+/// Why a copied project (two folders, one ID) cannot be timed, moved, renamed or labelled.
+const COPIED_PROJECT: &str = "It is a copied project: delete one copy's .tune_journal-id first.";
 
 /// The app could not start: the journal cannot be read or saved, or the labels cannot be read.
 #[derive(Debug, thiserror::Error)]
