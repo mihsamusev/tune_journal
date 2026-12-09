@@ -11,6 +11,10 @@ use crate::domain::listing::{SortColumn, SortDirection};
 /// Height of a list row, and of the header.
 pub const ROW_HEIGHT: f32 = 22.0;
 
+/// Room kept free right of the detail pane's content for its scroll bar (egui's floating bar is 10
+/// wide when hovered), so the bar never sits over the buttons at the right edge.
+const SCROLL_GUTTER: i8 = 14;
+
 /// Draws the whole window for `view`, sending clicks to `app`.
 /// `scroll_to_selection` brings the selected row into view (it was moved by a key).
 pub fn show(ui: &mut egui::Ui, app: &mut App, view: &ListView, scroll_to_selection: bool) {
@@ -41,11 +45,20 @@ pub fn show(ui: &mut egui::Ui, app: &mut App, view: &ListView, scroll_to_selecti
         .frame(
             Frame::new()
                 .fill(palette::DETAIL)
-                .inner_margin(Margin::same(12)),
+                // The right side's room is the scroll gutter, inside the scroll area.
+                .inner_margin(Margin {
+                    left: 12,
+                    right: 4,
+                    top: 12,
+                    bottom: 12,
+                }),
         )
         .show(ui, |ui| {
             // Many sets and bounces must not push the notes off the window.
-            let scroll = egui::ScrollArea::vertical();
+            let scroll = egui::ScrollArea::vertical().content_margin(Margin {
+                right: SCROLL_GUTTER,
+                ..Margin::ZERO
+            });
             match &view.labels {
                 // Filling the pane keeps its width: the tracklist's names take what is there.
                 Some(labels_view) => scroll

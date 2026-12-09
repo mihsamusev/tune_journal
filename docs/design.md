@@ -278,6 +278,9 @@ the colours are constants in the app, and the font is an open font bundled with 
   `assets/fonts/` and are embedded with `include_bytes!`. Swapping to another open font later
   touches only that folder and one function. Regular for everything, SemiBold (same release, 4.1)
   for headings and bold text in notes, since egui cannot embolden a font.
+- **Scroll gutter.** The detail pane (both modes) scrolls when its content is taller than the
+  window. Its content keeps a gutter free on the right for the scroll bar, so the bar never sits
+  over the buttons at the right edge.
 
 ### 5.4 Keyboard shortcuts
 
@@ -307,9 +310,10 @@ its projects, and moving a project keeps its label.
 ├──────────────────────────────────────────────┬────────────────────────────────────────┤
 │ Name ▴           Tracks  Time Spent          │ Winter EP ✎                  [Delete]  │
 │ Winter EP             3       48:02          │ 3 tracks · Time Spent 48:02            │
-│ Neurons single        1        4:15          │ 1  orc clouds      In progress  12:40 ↑↓ → × │
-│                                              │ 2  last 2 neurons  In progress  04:15 ↑↓ → × │
-│                                              │ 3  summoner        (not found)  31:02 ↑↓   × │
+│ Neurons single        1        4:15          │ #  Name            Category     Duration       │
+│                                              │ 1  orc clouds      In progress  3:40 ↑↓ → ×   │
+│                                              │ 2  last 2 neurons  In progress  —    ↑↓ → ×   │
+│                                              │ 3  summoner        (not found)  —    ↑↓   ×   │
 └──────────────────────────────────────────────┴────────────────────────────────────────┘
 ```
 
@@ -339,8 +343,9 @@ its projects, and moving a project keeps its label.
   The name is trimmed. An empty name, or one another label already has (ignoring case), shows in red
   under the field, and editing goes on.
 - **Label details.** The name, with a pencil to rename it (the same field and rules as New label).
-  Under it, "3 tracks · Duration 11:20 · Time Spent 48:02". Then the tracklist, numbered, each row
-  showing name, category, Time Spent and Duration, with icons for:
+  Under it, "3 tracks · Duration 11:20 · Time Spent 48:02". Then the tracklist under a header
+  row (**#**, **Name**, **Category**, **Duration**), each row showing number, name, category and
+  Duration, with icons for (time spent shows only as the label's total, in the line above):
   - ↑ / ↓ ("Move up", "Move down") to reorder; disabled at the ends.
   - → ("Show project"): switches to Projects mode and selects the project. It clears the filter
     and selects the **All** tab when either would hide the row, and scrolls the row into view.
