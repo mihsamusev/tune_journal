@@ -10,6 +10,8 @@ use super::project::Project;
 /// A list column that can be sorted on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SortColumn {
+    /// Label name, case-insensitive; projects with no label after those with one.
+    Label,
     /// Display name, case-insensitive.
     Name,
     /// Category, in [`Category::ALL`] order.
@@ -26,7 +28,7 @@ impl SortColumn {
     /// Direction a column starts in when first clicked: text ascending, quantities biggest first.
     const fn natural_direction(self) -> SortDirection {
         match self {
-            Self::Name | Self::Category => SortDirection::Ascending,
+            Self::Label | Self::Name | Self::Category => SortDirection::Ascending,
             Self::TimeSpent | Self::LastEdited | Self::LatestBounce => SortDirection::Descending,
         }
     }
@@ -46,7 +48,7 @@ pub enum SortDirection {
 pub struct ListQuery {
     /// Show only this category; `None` shows all.
     pub category: Option<Category>,
-    /// Show only names containing this text, case-insensitive.
+    /// Show only projects whose name or label contains this text, case-insensitive.
     pub text: String,
     /// Column sorted on.
     pub column: SortColumn,
@@ -89,7 +91,14 @@ impl ListQuery {
                 self.category
                     .is_none_or(|category| project.category == category)
             })
-            .filter(|project| needle.is_empty() || project.name.to_lowercase().contains(&needle))
+            .filter(|project| {
+                needle.is_empty()
+                    || project.name.to_lowercase().contains(&needle)
+                    || project
+                        .label
+                        .as_ref()
+                        .is_some_and(|label| label.to_lowercase().contains(&needle))
+            })
             .collect();
         shown.sort_by(|a, b| self.compare(a, b).then_with(|| compare_names(a, b)));
         shown
@@ -97,6 +106,7 @@ impl ListQuery {
 
     fn compare(&self, a: &Project, b: &Project) -> Ordering {
         let ordering = match self.column {
+            SortColumn::Label => compare_labels(a, b),
             SortColumn::Name => compare_names(a, b),
             SortColumn::Category => a.category.cmp(&b.category),
             SortColumn::TimeSpent => a.time_spent.cmp(&b.time_spent),
@@ -105,15 +115,33 @@ impl ListQuery {
             // A project with no bounce counts as lowest.
             SortColumn::LatestBounce => latest_version(a).cmp(&latest_version(b)),
         };
-        match self.direction {
+        let ordering = match self.direction {
             SortDirection::Ascending => ordering,
             SortDirection::Descending => ordering.reverse(),
+        };
+        match self.column {
+            // A label's projects, newest work first whichever way the labels run.
+            SortColumn::Label => ordering.then_with(|| b.last_edited.cmp(&a.last_edited)),
+            SortColumn::Name
+            | SortColumn::Category
+            | SortColumn::TimeSpent
+            | SortColumn::LastEdited
+            | SortColumn::LatestBounce => ordering,
         }
     }
 }
 
 fn latest_version(project: &Project) -> Option<u32> {
     project.latest_bounce().map(|bounce| bounce.version)
+}
+
+fn compare_labels(a: &Project, b: &Project) -> Ordering {
+    match (&a.label, &b.label) {
+        (Some(a), Some(b)) => a.to_lowercase().cmp(&b.to_lowercase()),
+        (Some(_), None) => Ordering::Less,
+        (None, Some(_)) => Ordering::Greater,
+        (None, None) => Ordering::Equal,
+    }
 }
 
 fn compare_names(a: &Project, b: &Project) -> Ordering {
@@ -179,6 +207,7 @@ mod tests {
             last_edited: edited.map(|second| Timestamp::from_second(second).unwrap()),
             time_spent: Seconds::new(minutes * 60),
             issue: None,
+            label: None,
         }
     }
 
@@ -242,6 +271,48 @@ mod tests {
         assert_eq!(
             names(&query.apply(&projects)),
             ["no sets", "Summoner", "last 2 neurons", "orc clouds"]
+        );
+    }
+
+    /// The fixture with "orc clouds" and "last 2 neurons" on Winter EP, Summoner on Autumn single.
+    fn labelled() -> Vec<Project> {
+        let mut projects = fixture();
+        for project in &mut projects {
+            project.label = match project.name.as_str() {
+                "orc clouds" | "last 2 neurons" => Some("Winter EP".to_owned()),
+                "Summoner" => Some("autumn single".to_owned()),
+                _ => None,
+            };
+        }
+        projects
+    }
+
+    #[test]
+    fn label_sorts_by_name_with_each_labels_newest_work_first() {
+        let projects = labelled();
+        let mut query = ListQuery::default();
+        query.sort_by(SortColumn::Label);
+        assert_eq!(
+            names(&query.apply(&projects)),
+            ["Summoner", "orc clouds", "last 2 neurons", "no sets"]
+        );
+        query.sort_by(SortColumn::Label);
+        assert_eq!(
+            names(&query.apply(&projects)),
+            ["no sets", "orc clouds", "last 2 neurons", "Summoner"]
+        );
+    }
+
+    #[test]
+    fn the_text_filter_also_matches_label_names() {
+        let projects = labelled();
+        let query = ListQuery {
+            text: "winter".to_owned(),
+            ..ListQuery::default()
+        };
+        assert_eq!(
+            names(&query.apply(&projects)),
+            ["orc clouds", "last 2 neurons"]
         );
     }
 

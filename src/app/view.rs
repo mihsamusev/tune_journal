@@ -1,5 +1,7 @@
 //! The view model: plain data the UI draws, already formatted.
 
+mod note;
+
 use std::path::PathBuf;
 use std::time::Duration;
 
@@ -10,11 +12,12 @@ use super::{App, TimerControls, TimerView};
 use crate::domain::category::Category;
 use crate::domain::listing::{SortColumn, SortDirection, Summary};
 use crate::domain::live::{LiveStatus, OpenInLive};
-use crate::domain::markdown::Block;
 use crate::domain::project::{Project, ProjectIssue};
 
-/// Shown where a project has no date, or no bounce.
-const NO_DATE: &str = "—";
+pub use note::{NoteBody, NoteView, NoteViewProblem, SaveStatus};
+
+/// Shown where a project has no date, no bounce or no label.
+const MISSING: &str = "—";
 
 /// Everything the main window shows.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -112,6 +115,8 @@ pub struct TabView {
 pub struct RowView {
     /// The project's folder, which identifies the row (copied folders share an ID).
     pub path: PathBuf,
+    /// Its label's name, or "—".
+    pub label: String,
     /// Display name.
     pub name: String,
     /// Category label.
@@ -192,79 +197,6 @@ pub struct BounceView {
     pub file_name: String,
     /// It is the bounce playing now (its button shows Pause).
     pub playing: bool,
-}
-
-/// The note editor.
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
-pub struct NoteView {
-    /// The editor's text.
-    pub text: String,
-    /// Why the note is not saved, if it is not; the message to show.
-    pub problem: Option<NoteViewProblem>,
-    /// Shown faintly next to the label; `None` before the first edit and while a problem is shown.
-    pub status: Option<SaveStatus>,
-    /// Rendered, or the editor.
-    pub body: NoteBody,
-    /// The Edit/Preview button works (not while a problem holds the editor open).
-    pub can_switch: bool,
-}
-
-/// What the note pane shows.
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
-pub enum NoteBody {
-    /// The rendered note (empty for an empty note).
-    Preview(Vec<Block>),
-    /// The editor, on [`NoteView::text`].
-    #[default]
-    Edit,
-}
-
-/// Whether the typed text is on disk yet.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum SaveStatus {
-    /// Typed text is waiting for the pause before saving.
-    Unsaved,
-    /// The last edit has been written.
-    Saved,
-}
-
-impl SaveStatus {
-    /// The word shown.
-    pub fn label(self) -> &'static str {
-        match self {
-            Self::Unsaved => "Unsaved",
-            Self::Saved => "Saved",
-        }
-    }
-}
-
-impl NoteView {
-    /// False when the file could not be read: typing would overwrite text nobody has seen.
-    pub fn editable(&self) -> bool {
-        !matches!(self.problem, Some(NoteViewProblem::Unreadable(_)))
-    }
-}
-
-/// A note problem with its message.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum NoteViewProblem {
-    /// The file cannot be read; the editor is read-only.
-    Unreadable(String),
-    /// The file changed in another editor: offer overwrite or reload.
-    ChangedOnDisk(String),
-    /// Saving failed and is retried.
-    SaveFailed(String),
-}
-
-impl NoteViewProblem {
-    /// The message to show.
-    pub fn message(&self) -> &str {
-        match self {
-            Self::Unreadable(message)
-            | Self::ChangedOnDisk(message)
-            | Self::SaveFailed(message) => message,
-        }
-    }
 }
 
 impl App {
@@ -414,12 +346,13 @@ impl App {
     fn row(&self, project: &Project, time_zone: &TimeZone) -> RowView {
         RowView {
             path: project.path.clone(),
+            label: project.label.clone().unwrap_or_else(|| MISSING.to_owned()),
             name: project.name.clone(),
             category: project.category.label(),
             time_spent: self.shown_time(project).to_string(),
             last_edited: format_date(project.last_edited, time_zone),
             latest_bounce: project.latest_bounce().map_or_else(
-                || NO_DATE.to_owned(),
+                || MISSING.to_owned(),
                 |bounce| format!("v{}", bounce.version),
             ),
             issue: project.issue.as_ref().map(issue_text),
@@ -479,7 +412,7 @@ fn minutes(duration: Duration) -> String {
 
 fn format_date(timestamp: Option<Timestamp>, time_zone: &TimeZone) -> String {
     timestamp.map_or_else(
-        || NO_DATE.to_owned(),
+        || MISSING.to_owned(),
         |timestamp| {
             timestamp
                 .to_zoned_datetime(time_zone.clone())

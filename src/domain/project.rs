@@ -9,6 +9,7 @@ use super::bounce::Bounce;
 use super::category::Category;
 use super::ids::{ProjectId, Seconds};
 use super::journal::Journal;
+use super::labels::{Label, Labels};
 
 /// A project folder found by a scan, before the journal is consulted.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -55,6 +56,8 @@ pub struct Project {
     pub bounces: Vec<Bounce>,
     /// Total time spent, from the journal.
     pub time_spent: Seconds,
+    /// The name of the label it is on, if any.
+    pub label: Option<String>,
     /// Something that needs the user's attention, if any.
     pub issue: Option<ProjectIssue>,
 }
@@ -77,8 +80,8 @@ pub enum ProjectIssue {
     },
 }
 
-/// Joins scan results with recorded time and flags folders that share an ID.
-pub fn assemble(scanned: Vec<ScannedProject>, journal: &Journal) -> Vec<Project> {
+/// Joins scan results with recorded time and labels, and flags folders that share an ID.
+pub fn assemble(scanned: Vec<ScannedProject>, journal: &Journal, labels: &Labels) -> Vec<Project> {
     let mut paths_by_id: HashMap<ProjectId, Vec<PathBuf>> = HashMap::new();
     for project in &scanned {
         paths_by_id
@@ -107,6 +110,9 @@ pub fn assemble(scanned: Vec<ScannedProject>, journal: &Journal) -> Vec<Project>
                 id: project.id,
                 name: display_name(&project.folder_name).to_owned(),
                 time_spent: journal.time_spent(project.id),
+                label: labels
+                    .label_of(project.id)
+                    .map(|label| Label::name(label).to_owned()),
                 path: project.path,
                 category: project.category,
                 last_edited: sets.iter().filter_map(|set| set.modified).max(),
@@ -169,6 +175,7 @@ mod tests {
         let projects = assemble(
             vec![scanned(1, "a Project"), scanned(2, "b Project")],
             &journal,
+            &Labels::default(),
         );
         let times: Vec<_> = projects
             .iter()
@@ -178,10 +185,25 @@ mod tests {
     }
 
     #[test]
+    fn assemble_names_the_label_each_project_is_on() {
+        let mut labels = Labels::default();
+        let ep = labels.create("Winter EP").unwrap();
+        labels.assign(id(2), Some(ep)).unwrap();
+        let projects = assemble(
+            vec![scanned(1, "a"), scanned(2, "b")],
+            &Journal::empty(),
+            &labels,
+        );
+        let shown: Vec<_> = projects.iter().map(|p| p.label.as_deref()).collect();
+        assert_eq!(shown, [None, Some("Winter EP")]);
+    }
+
+    #[test]
     fn folders_sharing_an_id_both_point_at_each_other() {
         let projects = assemble(
             vec![scanned(1, "a"), scanned(1, "a copy"), scanned(2, "b")],
             &Journal::empty(),
+            &Labels::default(),
         );
         let issues: Vec<_> = projects.into_iter().map(|p| p.issue).collect();
         assert_eq!(
@@ -223,7 +245,7 @@ mod tests {
             ],
             ..scanned(1, "a Project")
         };
-        let project = assemble(vec![project], &Journal::empty()).remove(0);
+        let project = assemble(vec![project], &Journal::empty(), &Labels::default()).remove(0);
         let sets: Vec<_> = project.sets.iter().map(|s| s.file_name.as_str()).collect();
         let versions: Vec<_> = project.bounces.iter().map(|b| b.version).collect();
         assert_eq!(sets, ["new.als", "old.als", "undated.als"]);

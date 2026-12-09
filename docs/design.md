@@ -648,8 +648,9 @@ Added after the milestones, one PR each:
 
 Planned:
 
-- **Labels** (5.5, 6.6): the domain and store; then the Label column and the detail drop-down;
-  then Labels mode. Possibly one PR each.
+- **Labels** (5.5, 6.6), one PR each: the domain, `labels.json` and the Label column (done; until
+  the next step labels are made by hand in `labels.json`, which is read only at start); Labels mode; the detail drop-down and the
+  links between the two.
 
 ## 11. After the MVP
 

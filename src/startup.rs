@@ -13,6 +13,7 @@ use crate::store::config::Config;
 use crate::store::config_file::FsConfigStore;
 use crate::store::instance_lock::{InstanceLock, LockError};
 use crate::store::journal_file::JsonJournalStore;
+use crate::store::labels_file::JsonLabelStore;
 use crate::store::notes::FsNotes;
 use crate::vault::{FsMover, FsScanner};
 
@@ -25,6 +26,8 @@ pub struct AppPaths {
     pub config: PathBuf,
     /// `journal.json`.
     pub journal: PathBuf,
+    /// `labels.json`, next to the journal.
+    pub labels: PathBuf,
     /// The lock that keeps a second copy off this journal; next to it.
     pub lock: PathBuf,
 }
@@ -54,11 +57,13 @@ impl AppPaths {
         let config =
             config_override.unwrap_or_else(|| data_dir.join(crate::APP_NAME).join("config.json"));
         let journal = config.with_file_name("journal.json");
+        let labels = config.with_file_name("labels.json");
         let lock = config.with_file_name("lock");
         Self {
             home,
             config,
             journal,
+            labels,
             lock,
         }
     }
@@ -95,6 +100,7 @@ pub fn open(paths: &AppPaths, config: Config) -> Result<App, StartupError> {
     let adapters = Adapters {
         scanner: Box::new(FsScanner),
         store: Box::new(JsonJournalStore::new(paths.journal.clone())),
+        labels: Box::new(JsonLabelStore::new(paths.labels.clone())),
         notes: Box::new(FsNotes),
         clock: Box::new(SystemClock),
         launcher: Box::new(SystemLauncher::default()),
@@ -137,7 +143,7 @@ pub enum StartupError {
     /// Another copy runs on this journal, or the lock cannot be taken.
     #[error(transparent)]
     Lock(#[from] LockError),
-    /// The journal cannot be read or saved.
+    /// The journal cannot be read or saved, or the labels cannot be read.
     #[error(transparent)]
     Start(#[from] StartError),
 }
@@ -169,22 +175,24 @@ mod tests {
     }
 
     #[test]
-    fn journal_and_lock_sit_next_to_the_config_wherever_it_is() {
+    fn journal_labels_and_lock_sit_next_to_the_config_wherever_it_is() {
         let cases = [
             (
                 None,
                 "/data/tune_journal/config.json",
                 "/data/tune_journal/journal.json",
+                "/data/tune_journal/labels.json",
                 "/data/tune_journal/lock",
             ),
             (
                 Some("/trial/c.json"),
                 "/trial/c.json",
                 "/trial/journal.json",
+                "/trial/labels.json",
                 "/trial/lock",
             ),
         ];
-        for (config_override, config, journal, lock) in cases {
+        for (config_override, config, journal, labels, lock) in cases {
             let paths = AppPaths::from_parts(
                 "/home".into(),
                 Path::new("/data"),
@@ -194,9 +202,15 @@ mod tests {
                 (
                     paths.config.as_path(),
                     paths.journal.as_path(),
+                    paths.labels.as_path(),
                     paths.lock.as_path()
                 ),
-                (Path::new(config), Path::new(journal), Path::new(lock)),
+                (
+                    Path::new(config),
+                    Path::new(journal),
+                    Path::new(labels),
+                    Path::new(lock)
+                ),
                 "{config_override:?}"
             );
         }

@@ -27,10 +27,12 @@ use crate::clock::Clock;
 use crate::desktop::Launcher;
 use crate::domain::category::{Category, Layout};
 use crate::domain::journal::Journal;
+use crate::domain::labels::Labels;
 use crate::domain::listing::{ListQuery, SortColumn};
 use crate::domain::project::{Project, assemble};
 use crate::store::config_file::ConfigStore;
 use crate::store::journal_file::{JournalStore, StoreError};
+use crate::store::labels_file::{LabelStore, LabelStoreError};
 use crate::store::notes::NoteStore;
 use crate::vault::{FolderMover, ProjectScanner};
 
@@ -45,6 +47,8 @@ pub struct Adapters {
     pub scanner: Box<dyn ProjectScanner>,
     /// Keeps the journal.
     pub store: Box<dyn JournalStore>,
+    /// Keeps the labels.
+    pub labels: Box<dyn LabelStore>,
     /// Reads and writes project notes.
     pub notes: Box<dyn NoteStore>,
     /// Tells the time: note-save pauses, the timer and its heartbeat, the Live poll.
@@ -80,6 +84,7 @@ pub struct App {
     mover: Box<dyn FolderMover>,
     config_store: Box<dyn ConfigStore>,
     journal: Journal,
+    labels: Labels,
     projects: Vec<Project>,
     problems: Vec<String>,
     query: ListQuery,
@@ -120,12 +125,13 @@ impl std::fmt::Debug for App {
 }
 
 impl App {
-    /// Loads the journal and scans the vault. On first run (no journal yet) an empty journal is
-    /// saved straight away.
+    /// Loads the labels and the journal and scans the vault. On first run (no journal yet) an empty
+    /// journal is saved straight away; labels are first saved when the first one is made.
     pub fn start(layout: Layout, adapters: Adapters) -> Result<Self, StartError> {
         let Adapters {
             scanner,
             store,
+            labels,
             notes,
             clock,
             launcher,
@@ -134,6 +140,7 @@ impl App {
             mover,
             config,
         } = adapters;
+        let labels = labels.load()?;
         let mut journal = if let Some(journal) = store.load()? {
             journal
         } else {
@@ -155,6 +162,7 @@ impl App {
             mover,
             config_store: config,
             journal,
+            labels,
             projects: Vec::new(),
             problems: Vec::new(),
             query: ListQuery::default(),
@@ -183,7 +191,7 @@ impl App {
         self.check_live();
         let selected_id = self.selected_project().map(|project| project.id);
         let scan = self.scanner.scan(&self.layout);
-        let projects = assemble(scan.projects, &self.journal);
+        let projects = assemble(scan.projects, &self.journal, &self.labels);
         // Duplicated IDs are not recorded: their path would flip between the copies on every scan.
         for project in projects.iter().filter(|project| project.issue.is_none()) {
             self.unsaved |= self.journal.record_seen(project.id, &project.path);
@@ -296,12 +304,15 @@ impl App {
     }
 }
 
-/// The app could not start: the journal cannot be read or saved.
+/// The app could not start: the journal cannot be read or saved, or the labels cannot be read.
 #[derive(Debug, thiserror::Error)]
 pub enum StartError {
     /// Loading or saving the journal failed.
     #[error(transparent)]
     Store(#[from] StoreError),
+    /// The labels cannot be read: the app stops rather than overwrite them (design 6.6).
+    #[error(transparent)]
+    Labels(#[from] LabelStoreError),
 }
 
 /// An error and its causes on one line, for banners.
