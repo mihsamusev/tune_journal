@@ -1,7 +1,7 @@
 //! Labels mode's part of the view model (design 5.5).
 
-use crate::app::App;
 use crate::app::labels::NameTarget;
+use crate::app::{App, NoteView};
 use crate::domain::ids::{LabelId, ProjectId, Seconds};
 use crate::domain::labels::Label;
 use crate::domain::labels::listing::LabelColumn;
@@ -51,6 +51,8 @@ pub struct LabelDetailView {
     pub summary: String,
     /// Its tracklist.
     pub tracks: Vec<TrackView>,
+    /// Its note.
+    pub note: NoteView,
 }
 
 /// A label name being typed, and why the last Enter did not take it.
@@ -164,8 +166,13 @@ impl App {
                 .deleting
                 .and_then(|id| self.labels.get(id))
                 .map(|label| {
+                    let note = if self.label_note_has_text(label.id()) {
+                        " Its note is deleted."
+                    } else {
+                        ""
+                    };
                     format!(
-                        "Delete {}? Its {} stay, without a label.",
+                        "Delete {}? Its {} stay, without a label.{note}",
                         label.name(),
                         count(label.tracks().len(), "track")
                     )
@@ -228,6 +235,7 @@ impl App {
             rename: None,
             summary: format!("{} · Time Spent {total}", count(last, "track")),
             tracks,
+            note: self.label_note_view(),
         }
     }
 

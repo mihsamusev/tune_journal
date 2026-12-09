@@ -103,6 +103,8 @@ pub struct App {
     selected: Option<PathBuf>,
     /// The selected project's note; open whenever a project is selected.
     note: Option<OpenNote>,
+    /// The selected label's note; open whenever a label is selected.
+    label_note: Option<OpenNote>,
     /// Unsaved text of notes whose project vanished. Kept apart from `problems`, which each rescan
     /// replaces, so the only copy of that text stays on screen for the rest of the session.
     lost_notes: Vec<String>,
@@ -184,6 +186,7 @@ impl App {
             query: ListQuery::default(),
             selected: None,
             note: None,
+            label_note: None,
             lost_notes: Vec::new(),
             unsaved: false,
             save_failure: None,

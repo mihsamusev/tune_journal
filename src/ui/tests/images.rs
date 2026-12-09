@@ -179,13 +179,18 @@ fn app_icon() {
     snapshot(&mut harness, "app_icon");
 }
 
-/// Labels mode: the labels, and Winter EP's tracklist.
+/// Labels mode: the labels, and Winter EP's tracklist and note.
 #[test]
 fn labels_mode_with_a_label_selected() {
     let mut app = app_over(sample_scanner());
     app.show_mode(crate::app::Mode::Labels);
     let mut harness = harness(rendering(), app);
     harness.get_by_label("Winter EP").click();
+    harness.run();
+    harness.state_mut().edit_note(
+        "## Release\n- [x] masters\n- [ ] artwork\n- [ ] send to the label by **March**".to_owned(),
+    );
+    harness.state_mut().switch_note_mode();
     harness.run();
     snapshot(&mut harness, "labels_mode_with_a_label_selected");
 }

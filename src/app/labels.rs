@@ -30,6 +30,9 @@ pub(super) struct LabelsScreen {
     pub(super) deleting: Option<LabelId>,
     /// The labels have changes a save has not yet written.
     unsaved: bool,
+    /// Labels deleted in memory whose note files go once the deletion is saved, so a note is never
+    /// lost while its label is still on disk.
+    notes_to_delete: Vec<LabelId>,
     /// The banner line of the last failed save, removed when a save succeeds.
     save_failure: Option<String>,
 }
@@ -63,12 +66,27 @@ impl App {
         self.labels_screen.query.sort_by(column);
     }
 
-    /// A click on a row of the Labels list.
+    /// A click on a row of the Labels list. The current label's note is saved first; if that fails
+    /// (or it changed in another editor) the selection stays, so the typed text is not lost.
     pub fn select_label(&mut self, id: LabelId) {
-        if self.labels_screen.selected != Some(id) {
-            self.labels_screen.selected = Some(id);
+        if self.change_label_selection(Some(id)) {
             self.cancel_label_name();
         }
+    }
+
+    /// Selects `id` and opens its note, once the note open now is saved. Returns whether `id` is
+    /// selected now.
+    fn change_label_selection(&mut self, id: Option<LabelId>) -> bool {
+        if self.labels_screen.selected == id {
+            return true;
+        }
+        self.save_note_now();
+        if self.label_note_holds_text() {
+            return false;
+        }
+        self.labels_screen.selected = id;
+        self.open_label_note(id);
+        true
     }
 
     /// New label: a name field at the top of the list.
@@ -133,11 +151,12 @@ impl App {
             Ok(created) => {
                 self.labels_screen.naming = None;
                 if let Some(label) = created.and_then(|id| self.labels.get(id)) {
-                    self.labels_screen.selected = Some(label.id());
                     // The new label is selected, so the list must show it.
                     if !self.labels_screen.query.matches(label) {
                         self.labels_screen.query.text.clear();
                     }
+                    let id = label.id();
+                    self.change_label_selection(Some(id));
                 }
                 self.labels_changed();
             }
@@ -164,6 +183,10 @@ impl App {
         let Some(id) = self.labels_screen.deleting.take() else {
             return;
         };
+        if self.labels.get(id).is_some() {
+            self.close_label_note(id);
+            self.labels_screen.notes_to_delete.push(id);
+        }
         self.change_labels(|labels| labels.delete(id).map(|()| true));
         if self.labels_screen.selected == Some(id) {
             self.labels_screen.selected = None;
@@ -327,6 +350,9 @@ impl App {
                 self.labels_screen.unsaved = false;
                 if let Some(failed) = self.labels_screen.save_failure.take() {
                     self.problems.retain(|problem| *problem != failed);
+                }
+                for id in std::mem::take(&mut self.labels_screen.notes_to_delete) {
+                    self.delete_label_note_file(id);
                 }
             }
             Err(error) => {

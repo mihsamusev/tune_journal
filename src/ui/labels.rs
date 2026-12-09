@@ -100,6 +100,8 @@ pub fn detail(ui: &mut egui::Ui, app: &mut App, view: &LabelsView) {
     ui.label(RichText::new(&detail.summary).color(palette::TEXT_DIM));
     ui.add_space(12.0);
     tracklist(ui, app, detail);
+    ui.add_space(12.0);
+    super::detail::note(ui, app, &detail.note);
 }
 
 fn tracklist(ui: &mut egui::Ui, app: &mut App, detail: &LabelDetailView) {

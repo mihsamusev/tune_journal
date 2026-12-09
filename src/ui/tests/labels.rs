@@ -202,3 +202,20 @@ fn a_project_without_a_label_has_no_show_label() {
     harness.run();
     assert!(harness.query_by_label("Show label").is_none());
 }
+
+#[test]
+fn the_label_pane_has_a_note_under_the_tracklist_that_takes_typing() {
+    let mut harness = winter_ep();
+    let notes = harness.get_by_label("Notes").rect();
+    let last_track = harness.get_by_label("last 2 neurons").rect();
+    assert!(notes.top() > last_track.bottom(), "under the tracklist");
+    harness.get_by_label("Notes").focus();
+    harness.run();
+    harness.get_by_label("Notes").type_text("artwork due");
+    harness.run();
+    let view = harness.state().view(&TimeZone::UTC);
+    assert_eq!(
+        view.labels.unwrap().detail.unwrap().note.text,
+        "artwork due"
+    );
+}

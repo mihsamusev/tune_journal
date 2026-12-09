@@ -132,6 +132,7 @@ ListView {
                 },
             ],
             note: NoteView {
+                owner: "/vault/__in_progress/orc clouds Project",
                 text: "",
                 problem: None,
                 status: None,

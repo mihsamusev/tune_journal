@@ -28,6 +28,8 @@ pub struct AppPaths {
     pub journal: PathBuf,
     /// `labels.json`, next to the journal.
     pub labels: PathBuf,
+    /// The labels' notes, one file per label; next to `labels.json`.
+    pub label_notes: PathBuf,
     /// The lock that keeps a second copy off this journal; next to it.
     pub lock: PathBuf,
 }
@@ -58,12 +60,14 @@ impl AppPaths {
             config_override.unwrap_or_else(|| data_dir.join(crate::APP_NAME).join("config.json"));
         let journal = config.with_file_name("journal.json");
         let labels = config.with_file_name("labels.json");
+        let label_notes = config.with_file_name("label_notes");
         let lock = config.with_file_name("lock");
         Self {
             home,
             config,
             journal,
             labels,
+            label_notes,
             lock,
         }
     }
@@ -101,7 +105,7 @@ pub fn open(paths: &AppPaths, config: Config) -> Result<App, StartupError> {
         scanner: Box::new(FsScanner),
         store: Box::new(JsonJournalStore::new(paths.journal.clone())),
         labels: Box::new(JsonLabelStore::new(paths.labels.clone())),
-        notes: Box::new(FsNotes),
+        notes: Box::new(FsNotes::new(paths.label_notes.clone())),
         clock: Box::new(SystemClock),
         launcher: Box::new(SystemLauncher::default()),
         player: Box::new(RodioPlayer::default()),
@@ -175,13 +179,14 @@ mod tests {
     }
 
     #[test]
-    fn journal_labels_and_lock_sit_next_to_the_config_wherever_it_is() {
+    fn journal_labels_label_notes_and_lock_sit_next_to_the_config_wherever_it_is() {
         let cases = [
             (
                 None,
                 "/data/tune_journal/config.json",
                 "/data/tune_journal/journal.json",
                 "/data/tune_journal/labels.json",
+                "/data/tune_journal/label_notes",
                 "/data/tune_journal/lock",
             ),
             (
@@ -189,10 +194,11 @@ mod tests {
                 "/trial/c.json",
                 "/trial/journal.json",
                 "/trial/labels.json",
+                "/trial/label_notes",
                 "/trial/lock",
             ),
         ];
-        for (config_override, config, journal, labels, lock) in cases {
+        for (config_override, config, journal, labels, label_notes, lock) in cases {
             let paths = AppPaths::from_parts(
                 "/home".into(),
                 Path::new("/data"),
@@ -203,12 +209,14 @@ mod tests {
                     paths.config.as_path(),
                     paths.journal.as_path(),
                     paths.labels.as_path(),
+                    paths.label_notes.as_path(),
                     paths.lock.as_path()
                 ),
                 (
                     Path::new(config),
                     Path::new(journal),
                     Path::new(labels),
+                    Path::new(label_notes),
                     Path::new(lock)
                 ),
                 "{config_override:?}"
