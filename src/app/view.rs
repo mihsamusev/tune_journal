@@ -15,7 +15,10 @@ use crate::domain::listing::{SortColumn, SortDirection, Summary};
 use crate::domain::live::{LiveStatus, OpenInLive};
 use crate::domain::project::{Project, ProjectIssue};
 
-pub use labels::{LabelDetailView, LabelNameView, LabelRowView, LabelsView, TrackView};
+pub use labels::{
+    LabelDetailView, LabelNameView, LabelPickerView, LabelRowView, LabelsView, PickerState,
+    TrackView,
+};
 pub use note::{NoteBody, NoteView, NoteViewProblem, SaveStatus};
 
 /// Shown where a project has no date, no bounce or no label.
@@ -181,6 +184,8 @@ pub struct DetailView {
     pub relocation_refused: Option<String>,
     /// Its name being edited, if it is.
     pub rename: Option<RenameView>,
+    /// Its Label row.
+    pub label: LabelPickerView,
 }
 
 /// The name field of a project being renamed.
@@ -349,7 +354,12 @@ impl App {
             .track
             .as_ref()
             .filter(|track| track.playing() && track.project == project.path);
-        let mut detail = detail(project, self.note_view(), time_zone);
+        let mut detail = detail(
+            project,
+            self.note_view(),
+            self.label_picker(project),
+            time_zone,
+        );
         detail.open_in_live = self.live_note(project, time_zone);
         (detail.timer, detail.time_spent) = self.timer_controls(project);
         self.relocation_view(project, &mut detail);
@@ -377,7 +387,12 @@ impl App {
     }
 }
 
-fn detail(project: &Project, note: NoteView, time_zone: &TimeZone) -> DetailView {
+fn detail(
+    project: &Project,
+    note: NoteView,
+    label: LabelPickerView,
+    time_zone: &TimeZone,
+) -> DetailView {
     DetailView {
         name: project.name.clone(),
         category: project.category.label(),
@@ -412,6 +427,7 @@ fn detail(project: &Project, note: NoteView, time_zone: &TimeZone) -> DetailView
         move_to: Vec::new(),
         relocation_refused: None,
         rename: None,
+        label,
     }
 }
 

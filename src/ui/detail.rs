@@ -9,8 +9,8 @@ use eframe::egui::{self, Align, Frame, Label, Layout, Margin, RichText, Slider, 
 use super::icons::{self, Icon};
 use super::{markdown, palette};
 use crate::app::{
-    App, BounceView, DetailView, ListView, NoteBody, NoteView, NoteViewProblem, PlayerView,
-    RenameView, TimerControls,
+    App, BounceView, DetailView, LabelPickerView, ListView, NoteBody, NoteView, NoteViewProblem,
+    PickerState, PlayerView, RenameView, TimerControls,
 };
 use crate::domain::markdown::{self as domain_markdown, Block};
 
@@ -54,6 +54,7 @@ pub fn show(ui: &mut egui::Ui, app: &mut App, view: &ListView) {
         }
     });
     move_to(ui, app, detail);
+    label_row(ui, app, &detail.label);
     ui.add_space(8.0);
     egui::Grid::new("detail_fields")
         .num_columns(2)
@@ -190,6 +191,36 @@ fn move_to(ui: &mut egui::Ui, app: &mut App, detail: &DetailView) {
                 }
             }
         });
+    });
+}
+
+/// "Label", a drop-down of None and every label, and → to the chosen label in Labels mode.
+fn label_row(ui: &mut egui::Ui, app: &mut App, picker: &LabelPickerView) {
+    ui.horizontal(|ui| {
+        let title = ui.label(RichText::new("Label").color(palette::TEXT_DIM));
+        let mut chosen = picker.chosen;
+        let enabled = !matches!(picker.state, PickerState::Refused(_));
+        let combo = ui.add_enabled_ui(enabled, |ui| {
+            egui::ComboBox::from_id_salt("label")
+                .selected_text(&picker.chosen_name)
+                .show_ui(ui, |ui| {
+                    ui.selectable_value(&mut chosen, None, "None");
+                    for (id, name) in &picker.options {
+                        ui.selectable_value(&mut chosen, Some(*id), name);
+                    }
+                })
+                .response
+                .labelled_by(title.id)
+        });
+        if let Some(hint) = picker.state.hint() {
+            combo.inner.on_hover_text(hint).on_disabled_hover_text(hint);
+        }
+        if chosen != picker.chosen {
+            app.assign_selected_label(chosen);
+        }
+        if picker.chosen.is_some() && icons::button(ui, Icon::ShowLabel).clicked() {
+            app.show_label();
+        }
     });
 }
 

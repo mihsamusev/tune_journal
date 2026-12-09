@@ -185,7 +185,7 @@ fn start_refused(project: &Project) -> Option<String> {
     project
         .issue
         .as_ref()
-        .map(|_| "It is a copied project: delete one copy's .tune_journal-id first.".to_owned())
+        .map(|_| super::COPIED_PROJECT.to_owned())
 }
 
 #[cfg(test)]

@@ -38,6 +38,8 @@ pub enum Icon {
     ShowProject,
     /// Take a track off its label.
     RemoveFromLabel,
+    /// Go to a project's label in Labels mode.
+    ShowLabel,
 }
 
 impl Icon {
@@ -57,6 +59,7 @@ impl Icon {
             Self::MoveDown => "Move down",
             Self::ShowProject => "Show project",
             Self::RemoveFromLabel => "Remove from label",
+            Self::ShowLabel => "Show label",
         }
     }
 }
@@ -160,7 +163,7 @@ fn paint(painter: &Painter, area: Rect, icon: Icon, ink: Color32) {
             let points = vec![at(0.05, 0.2), at(0.95, 0.2), at(0.5, 0.85)];
             painter.add(Shape::convex_polygon(points, ink, Stroke::NONE));
         }
-        Icon::ShowProject => {
+        Icon::ShowProject | Icon::ShowLabel => {
             let stroke = Stroke::new(2.0, ink);
             painter.line_segment([at(0.05, 0.5), at(0.9, 0.5)], stroke);
             painter.line_segment([at(0.55, 0.15), at(0.92, 0.5)], stroke);

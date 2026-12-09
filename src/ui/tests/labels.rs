@@ -163,3 +163,42 @@ fn the_pencil_renames_the_label() {
     let detail = harness.state().view(&TimeZone::UTC).labels.unwrap().detail;
     assert_eq!(detail.unwrap().name, "Winter EP 2");
 }
+
+#[test]
+fn the_detail_drop_down_puts_the_project_on_a_label() {
+    let mut harness = window();
+    harness.get_by_label("summoner").click();
+    harness.run();
+    harness
+        .get_by_role_and_label(Role::ComboBox, "Label")
+        .click();
+    harness.run();
+    // The option in the open drop-down, drawn after the list's "Winter EP" cells.
+    harness
+        .get_all_by_label("Winter EP")
+        .last()
+        .unwrap()
+        .click();
+    harness.run();
+    let detail = harness.state().view(&TimeZone::UTC).detail.unwrap();
+    assert_eq!(detail.label.chosen_name, "Winter EP");
+}
+
+#[test]
+fn show_label_opens_the_label_in_labels_mode() {
+    let mut harness = window();
+    harness.get_by_label("orc clouds").click();
+    harness.run();
+    harness.get_by_label("Show label").click();
+    harness.run();
+    let labels = harness.state().view(&TimeZone::UTC).labels.unwrap();
+    assert_eq!(labels.detail.unwrap().name, "Winter EP");
+}
+
+#[test]
+fn a_project_without_a_label_has_no_show_label() {
+    let mut harness = window();
+    harness.get_by_label("summoner").click();
+    harness.run();
+    assert!(harness.query_by_label("Show label").is_none());
+}

@@ -111,7 +111,7 @@ impl App {
     fn refusal_reason(&self, project: &Project) -> Option<String> {
         let reason = match refusal(project, &self.live, self.journal.timer())? {
             Refusal::Copied(_) => {
-                "It is a copied project: delete one copy's .tune_journal-id first.".to_owned()
+                super::COPIED_PROJECT.to_owned()
             }
             Refusal::TimerActive => "Its timer is on. Stop it first.".to_owned(),
             Refusal::OpenInLive(OpenInLive::Loaded) => {

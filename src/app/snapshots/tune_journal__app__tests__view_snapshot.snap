@@ -138,6 +138,12 @@ ListView {
             ],
             relocation_refused: None,
             rename: None,
+            label: LabelPickerView {
+                chosen: None,
+                chosen_name: "None",
+                options: [],
+                state: NoLabels,
+            },
         },
     ),
     player: None,
