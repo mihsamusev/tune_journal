@@ -34,6 +34,10 @@ to that config. A release is cut by pushing a tag `vX.Y.Z` matching Cargo.toml's
 
 The pictures come from the app's test suite (made-up projects) and are regenerated with it.
 
+**Overview.** The app opens on a grid of the last 52 weeks, a square per day, greener the more
+music you made; hover a day for its time per project.
+![The Overview](tests/snapshots/overview_with_a_day_hovered.png)
+
 **Projects by stage.** Sort by any column, filter by name or label, see the latest bounce and its
 duration at a glance.
 ![The list](tests/snapshots/list_without_selection.png)
