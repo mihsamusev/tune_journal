@@ -117,6 +117,8 @@ fn start(adapters: Adapters) -> App {
     .unwrap();
     // The first frame's tick takes the durations read meanwhile.
     app.tick();
+    // Most tests are about the list; the Overview's own say so.
+    app.show_mode(crate::app::Mode::Projects);
     app
 }
 
@@ -460,6 +462,7 @@ mod header;
 mod labels;
 mod live;
 mod markdown;
+mod overview;
 mod player;
 mod relocate;
 mod settings;

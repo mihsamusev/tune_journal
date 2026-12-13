@@ -1,0 +1,67 @@
+---
+source: src/app/view/overview/tests.rs
+expression: worked(&overview(&app))
+---
+Worked {
+    weeks: 52,
+    first_day: "Mon 9 Dec 2024",
+    days_this_week: 3,
+    months: [
+        (
+            3,
+            "Jan",
+        ),
+        (
+            7,
+            "Feb",
+        ),
+        (
+            11,
+            "Mar",
+        ),
+        (
+            16,
+            "Apr",
+        ),
+        (
+            20,
+            "May",
+        ),
+        (
+            24,
+            "Jun",
+        ),
+        (
+            29,
+            "Jul",
+        ),
+        (
+            33,
+            "Aug",
+        ),
+        (
+            38,
+            "Sep",
+        ),
+        (
+            42,
+            "Oct",
+        ),
+        (
+            46,
+            "Nov",
+        ),
+        (
+            51,
+            "Dec",
+        ),
+    ],
+    summary: "Time Spent 2 h 15 min on 2 days in the last 52 weeks",
+    undated: Some(
+        "Not in the grid: 2 h 30 min timed before this app kept dates.",
+    ),
+    days: [
+        "Tue 2 Dec 2025 · 2 h 15 min · TwoHoursOrMore: gone 1 h 30 min, orc clouds 45 min",
+        "Wed 3 Dec 2025 · under 1 min · UnderHalfHour: orc clouds under 1 min",
+    ],
+}

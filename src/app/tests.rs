@@ -273,6 +273,7 @@ fn view_snapshot() {
         (id(2), ProjectRecord::new("/y".into(), Seconds::new(3_600))),
     ]);
     let mut app = start(&scanner, &FakeStore::default(), Some(journal));
+    app.show_mode(Mode::Projects);
     app.select("/vault/__in_progress/orc clouds Project".into());
     insta::assert_debug_snapshot!(app.view(&TimeZone::UTC));
 }

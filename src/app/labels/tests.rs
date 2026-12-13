@@ -63,7 +63,7 @@ fn fixture_over(also_on_winter: &[u128], notes: FakeNotes, clock: FakeClock) -> 
         }
         winter
     };
-    let app = App::start(
+    let mut app = App::start(
         layout(),
         Adapters {
             labels: Box::new(store.clone()),
@@ -73,6 +73,7 @@ fn fixture_over(also_on_winter: &[u128], notes: FakeNotes, clock: FakeClock) -> 
         },
     )
     .unwrap();
+    app.show_mode(Mode::Projects);
     Fixture { app, store, winter }
 }
 

@@ -2,6 +2,8 @@
 
 use eframe::egui::{Color32, FontData, FontDefinitions, FontFamily, Stroke, Visuals};
 
+use crate::domain::activity::Level;
+
 /// `Desktop`: window background.
 pub const WINDOW: Color32 = Color32::from_rgb(0x2a, 0x2a, 0x2a);
 /// `SurfaceArea`: list background.
@@ -24,6 +26,18 @@ pub const ACCENT: Color32 = Color32::from_rgb(0xff, 0xad, 0x56);
 pub const PLAYING: Color32 = Color32::from_rgb(0x00, 0xd3, 0x8d);
 /// `ChosenRecord`: errors.
 pub const ERROR: Color32 = Color32::from_rgb(0xff, 0x55, 0x59);
+
+/// An Overview square's colour: grey for a day without time, then Live's green ([`PLAYING`]) laid
+/// over that grey at 30, 55, 80 and 100 % as the time grows.
+pub fn activity(level: Level) -> Color32 {
+    match level {
+        Level::Nothing => Color32::from_rgb(0x33, 0x33, 0x33),
+        Level::UnderHalfHour => Color32::from_rgb(0x19, 0x58, 0x43),
+        Level::UnderHour => Color32::from_rgb(0x10, 0x84, 0x5e),
+        Level::UnderTwoHours => Color32::from_rgb(0x07, 0xb0, 0x78),
+        Level::TwoHoursOrMore => PLAYING,
+    }
+}
 
 const INTER: &[u8] = include_bytes!("../../assets/fonts/Inter-Regular.ttf");
 /// Same release as Regular (Inter 4.1), for headings and bold text in notes.

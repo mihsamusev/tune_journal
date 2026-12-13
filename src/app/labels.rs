@@ -7,17 +7,7 @@ use crate::domain::labels::listing::{LabelColumn, LabelQuery, LabelSummary};
 use crate::domain::labels::{Label, LabelError, Labels, Step};
 
 use super::shortcuts::Step as Arrow;
-use super::{App, error_chain};
-
-/// Which half of the app the window shows.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum Mode {
-    /// The project list and the selected project.
-    #[default]
-    Projects,
-    /// The labels and the selected label.
-    Labels,
-}
+use super::{App, Mode, error_chain};
 
 /// Labels mode's own state; it is kept while Projects mode is shown.
 #[derive(Debug, Default)]
@@ -56,7 +46,7 @@ pub(super) enum NameTarget {
 }
 
 impl App {
-    /// The Projects | Labels switch.
+    /// The Overview | Projects | Labels switch.
     pub fn show_mode(&mut self, mode: Mode) {
         self.mode = mode;
     }

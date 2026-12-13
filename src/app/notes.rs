@@ -202,10 +202,11 @@ impl App {
     /// The note on screen (the selected project's or label's, by mode) and the store.
     fn shown_note(&mut self) -> (Option<&mut OpenNote>, &dyn NoteStore) {
         let slot = match self.mode {
-            Mode::Projects => &mut self.note,
-            Mode::Labels => &mut self.label_note,
+            Mode::Overview => None,
+            Mode::Projects => self.note.as_mut(),
+            Mode::Labels => self.label_note.as_mut(),
         };
-        (slot.as_mut(), &*self.notes)
+        (slot, &*self.notes)
     }
 
     /// Both open notes.

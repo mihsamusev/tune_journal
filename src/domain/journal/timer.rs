@@ -38,6 +38,16 @@ impl Interval {
     pub fn duration(self) -> SignedDuration {
         span(self.start, self.end)
     }
+
+    /// When it started.
+    pub fn start(self) -> Timestamp {
+        self.start
+    }
+
+    /// When it ended; never before [`Interval::start`].
+    pub fn end(self) -> Timestamp {
+        self.end
+    }
 }
 
 /// From `start` to `end`; zero if `end` is not after `start`.
@@ -143,6 +153,24 @@ impl Journal {
             }) if timed == project => span(since, now),
             _ => SignedDuration::ZERO,
         }
+    }
+
+    /// Every span worked up to `now`, with its project: the closed intervals, then a running
+    /// timer's open span (from its start to `now`).
+    pub fn worked_spans(&self, now: Timestamp) -> impl Iterator<Item = (ProjectId, Interval)> + '_ {
+        let closed = self.projects.iter().flat_map(|(&project, record)| {
+            record
+                .intervals
+                .iter()
+                .map(move |&interval| (project, interval))
+        });
+        let running = match self.timer {
+            Some(Timer::Running { project, since, .. }) => {
+                Some((project, Interval::closed(since, now)))
+            }
+            _ => None,
+        };
+        closed.chain(running)
     }
 
     /// Starts timing `project`, which must have a record. A paused timer on it resumes, a running
