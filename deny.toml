@@ -24,6 +24,7 @@ wildcards = "deny"
 # eframe upgrade: drop an entry as soon as `cargo deny check bans` passes without it.
 skip-tree = [
   { crate = "winit@0.30", reason = "eframe's winit 0.30 still uses objc2 0.5, bitflags 1 and (via smithay) rustix 0.38 / thiserror 1" },
+  { crate = "wl-clipboard-rs@0.9", reason = "eframe clipboard -> arboard's Wayland backend (Linux only) pulls hashbrown 0.15 / foldhash 0.1 via petgraph" },
 ]
 skip = [
   { crate = "miniz_oxide@0.8", reason = "eframe -> image -> png 0.18 pins miniz_oxide 0.8; others use 0.9" },

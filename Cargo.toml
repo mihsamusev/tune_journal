@@ -50,7 +50,7 @@ disallowed_types = "deny"
 [dependencies]
 anyhow = "1.0.105"
 dirs = "7.0.0"
-eframe = { version = "0.38.0", default-features = false, features = ["glow", "wayland", "x11"] }
+eframe = { version = "0.38.0", default-features = false, features = ["clipboard", "glow", "wayland", "x11"] }
 egui_extras = "0.38.0"
 jiff = { version = "1.1.0", features = ["serde"] }
 pulldown-cmark = { version = "0.13.6", default-features = false }
