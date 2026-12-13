@@ -143,7 +143,7 @@ One window (egui/eframe). Left: the project list. Right: details of the selected
 
 ```
 ┌───────────────────────────────────────────────────────────────────────────────────────┐
-│ [Projects] [Labels] │ [All] [Raw ideas 7] [In progress 42] [Done 0] [Released 12]   ⟳  Settings │
+│ [Overview] [Projects] [Labels] │ [All] [Raw ideas 7] [In progress 42] [Done 0] [Released 12]   ⟳  Settings │
 │ Filter ________  ⏸ orc clouds 1:12 ■   ▶ orc clouds 00:41 ❚❚            ● Live · orc clouds │
 ├──────────────────────────────────────────────┬────────────────────────────────────────┤
 │ Name ▾      Category Time Spent Last edited Bounce    │ orc clouds                 In progress │
@@ -158,8 +158,8 @@ One window (egui/eframe). Left: the project list. Right: details of the selected
 └──────────────────────────────────────────────┴────────────────────────────────────────┘
 ```
 
-- **Header, two rows.** The first chooses what to look at: Projects | Labels, the category tabs (New
-  label in Labels mode), and Refresh and Settings on the right. The second holds the filter and what
+- **Header, two rows.** The first chooses what to look at: Overview | Projects | Labels (5.6), the
+  category tabs (New label in Labels mode), and Refresh and Settings on the right. The second holds the filter and what
   runs now: the timer, the player, and Live's status at the right end.
 - **List.** Click a column header to sort by it; the default is last edited, newest first.
   Category tabs filter the list, and the text box filters by name. The display name
@@ -298,6 +298,7 @@ the colours are constants in the app, and the font is an open font bundled with 
   and the arrows do not also move the keyboard focus ring.
 - Holding Space or ⌘E acts once (the key's repeats are ignored); holding an arrow keeps moving or seeking.
 - They are listed in faint text on the right of the footer, as Live lists them in its status bar.
+- On the Overview (5.6) there is no list: ↑ / ↓ do nothing, Space and ← / → work on the player.
 
 ### 5.5 Labels
 
@@ -317,8 +318,8 @@ its projects, and moving a project keeps its label.
 └──────────────────────────────────────────────┴────────────────────────────────────────┘
 ```
 
-- **Two modes.** A **Projects | Labels** switch at the left of the header. Projects mode is the
-  window as described above. Labels mode keeps the same two panes: the list of labels on the
+- **Two modes.** **Projects | Labels** in the switch at the left of the header, after Overview
+  (5.6). Projects mode is the window as described above. Labels mode keeps the same two panes: the list of labels on the
   left, the selected label's details on the right. The header's timer and player stay in both. In
   Labels mode the category tabs are hidden and the filter box filters labels by name. Each mode
   keeps its own selection and filter text when you switch, and its own detail pane width (Labels
@@ -365,6 +366,40 @@ its projects, and moving a project keeps its label.
   Projects mode, with no selected row to play.
 - **Wording.** In this view a label's projects are called "tracks", which is what a release lists.
   Everywhere else the app still says "project".
+
+### 5.6 Overview
+
+The app opens on the **Overview**, first of the **Overview | Projects | Labels** switch: how much
+music was made each day, as a grid of squares like a code host's contribution graph.
+
+```
+Time Spent 312 h 10 min on 87 days in the last 52 weeks
+     Jan       Feb       Mar   …                         Dec
+Mon  ■ ■ □ ■ ■ □ □ ■ ■ ■ □ …                           ■ ■
+Wed  □ ■ ■ □ ■ ■ ■ □ □ ■ ■ …                           ■
+Fri  ■ □ ■ ■ □ □ ■ ■ ■ □ ■ …                     Less □■■■■ More
+Not in the grid: 41 h 30 min timed before this app kept dates.
+```
+
+- **Grid.** One column per week, Monday at the top, the last 52 weeks ending with this one; this
+  week's column stops at today. Month names sit over the week holding the month's first day; Mon,
+  Wed and Fri label the rows.
+- **Shades.** By fixed limits, so a shade means the same time in any year: grey for no time, then
+  under 30 min, 30 min to 1 h, 1 h to 2 h, and 2 h or more, in Live's green (`ChosenPlay`) laid over
+  the grey at 30, 55, 80 and 100 %. A legend under the grid's right end shows them, each saying its
+  limits on hover.
+- **Hover.** A square's tooltip gives the date and the day's total ("Tue 2 Dec 2025 · 2 h 15 min"),
+  then each project's time, most first. A project the scan no longer finds is named from its last
+  folder (6.1).
+- **Days.** Time is counted from the journal's intervals (6.1), split at local midnight: a session
+  from 23:30 to 01:00 gives 30 min to one day and 1 h to the next (a day with a clock change has
+  23 or 25 hours). A running timer counts into today as it runs.
+- **Earlier time** (6.3) has no dates, so the grid cannot show it; a dimmed line under the grid
+  says how much there is, so the year's total is not read as time lost.
+- **Layout.** The grid has the window: no category tabs, filter or detail pane. The header's timer,
+  player and Live stay, and the footer keeps its problems, notices and key hints.
+- Splitting into days is a pure domain function (`domain::activity`): the time zone and now are
+  passed in. A property test checks that the days add up to every interval.
 
 ## 6. Data
 
@@ -614,6 +649,7 @@ src/
     relocate.rs    where a move or rename puts a folder, and what refuses it
     live.rs        reading Live's log, is a project open in Live
     project.rs     Project, totals, sorting and filtering for the list
+    activity.rs    time worked per local day and project, the Overview's shades
   store/           persistence adapters (the only writers, E5)
     journal.rs     JournalStore trait + JSON adapter, atomic write
     config.rs      config load / default creation
@@ -721,6 +757,7 @@ Planned:
 
 - **Labels** (5.5, 6.6), one PR each: the domain, `labels.json` and the Label column (done);
   Labels mode (done); the detail drop-down and the link from a project to its label (done).
+- **Overview** (5.6): the activity grid, where the app opens (done).
 - **Label notes and durations:** a note per label (5.5, 6.4) (done); then each project's duration,
   read from its latest bounce, in the Projects list and totalled per label (5, 5.5, 6.7) (done).
 
@@ -729,7 +766,8 @@ Planned:
 - Player: output-device choice, waveform, A/B between bounce versions.
 - Categories with behaviour: a release checklist per project (mastered, artwork, metadata, uploaded),
   with readiness shown in the list.
-- Time history: per-day and per-week charts, sessions per project, editing or deleting intervals.
+- Time history: per-week charts, sessions per project, editing or deleting intervals (time per day
+  is the Overview, 5.6).
 - Colour thresholds by total time.
 - A filesystem watcher instead of rescanning on focus. Cross-volume moves.
 - Suggesting to start the timer when Live opens a project's set (the open-set check, 7.1, already

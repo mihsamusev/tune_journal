@@ -13,6 +13,7 @@ fn modes_categories_refresh_and_settings_share_the_first_row() {
     let harness = window();
     let first = row_of(&harness, "Projects");
     for label in [
+        "Overview",
         "Labels",
         "All 3",
         "Raw ideas 0",

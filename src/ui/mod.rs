@@ -9,6 +9,7 @@ mod icons;
 mod labels;
 mod list;
 mod markdown;
+mod overview;
 mod palette;
 mod settings;
 mod shortcuts;

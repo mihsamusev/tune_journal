@@ -1,10 +1,10 @@
-//! Main window: a two-row toolbar (mode switch and tabs; filter and what runs) on top, the project table or the labels, and the
-//! detail pane on the right.
+//! Main window: a two-row toolbar (mode switch and tabs; filter and what runs) on top, then the
+//! Overview, or the project table or the labels with the detail pane on the right.
 
 use eframe::egui::{self, Align, Frame, Label, Layout, Margin, Panel, RichText, Sense, TextEdit};
 use egui_extras::{Column, TableBuilder};
 
-use super::{detail, icons, labels, palette, settings, shortcuts};
+use super::{detail, icons, labels, overview, palette, settings, shortcuts};
 use crate::app::{App, ListView, LiveView, Mode, RowView};
 use crate::domain::listing::{SortColumn, SortDirection};
 
@@ -32,10 +32,22 @@ pub fn show(ui: &mut egui::Ui, app: &mut App, view: &ListView, scroll_to_selecti
                 .inner_margin(Margin::same(6)),
         )
         .show(ui, |ui| footer(ui, app, view));
+    if let Some(overview_view) = &view.overview {
+        // No list, so no detail pane: the grid has the window.
+        egui::CentralPanel::default_margins()
+            .frame(
+                Frame::new()
+                    .fill(palette::SURFACE)
+                    .inner_margin(Margin::same(12)),
+            )
+            .show(ui, |ui| overview::show(ui, overview_view));
+        settings::dialog(ui, app);
+        return;
+    }
     // Each mode has its own pane, so each keeps its width: a tracklist needs more room than a
     // project's fields, and the labels list less than the project list.
     let (pane, width) = match view.mode() {
-        Mode::Projects => ("detail", 340.0),
+        Mode::Overview | Mode::Projects => ("detail", 340.0),
         Mode::Labels => ("label_detail", 480.0),
     };
     Panel::right(pane)
@@ -91,17 +103,23 @@ fn toolbar(ui: &mut egui::Ui, app: &mut App, view: &ListView) {
     ui.horizontal(|ui| activity(ui, app, view));
 }
 
-/// The first row: Projects | Labels, the category tabs (or New label), and Refresh and Settings on
-/// the right.
+/// The first row: Overview | Projects | Labels, the category tabs (or New label), and Refresh and
+/// Settings on the right.
 fn navigation(ui: &mut egui::Ui, app: &mut App, view: &ListView) {
-    for (mode, title) in [(Mode::Projects, "Projects"), (Mode::Labels, "Labels")] {
+    let modes = [
+        (Mode::Overview, "Overview"),
+        (Mode::Projects, "Projects"),
+        (Mode::Labels, "Labels"),
+    ];
+    for (mode, title) in modes {
         if ui.selectable_label(view.mode() == mode, title).clicked() {
             app.show_mode(mode);
         }
     }
-    ui.separator();
     match view.mode() {
+        Mode::Overview => {}
         Mode::Projects => {
+            ui.separator();
             for tab in &view.tabs {
                 if ui.selectable_label(tab.active, &tab.label).clicked() {
                     app.show_category(tab.category);
@@ -109,6 +127,7 @@ fn navigation(ui: &mut egui::Ui, app: &mut App, view: &ListView) {
             }
         }
         Mode::Labels => {
+            ui.separator();
             if ui.button("New label").clicked() {
                 app.start_new_label();
             }
@@ -124,22 +143,29 @@ fn navigation(ui: &mut egui::Ui, app: &mut App, view: &ListView) {
     });
 }
 
-/// The second row: the filter, then the timer and the player, and Live's status on the right.
+/// The second row: the filter (not on the Overview, which has no list), then the timer and the
+/// player, and Live's status on the right.
 fn activity(ui: &mut egui::Ui, app: &mut App, view: &ListView) {
-    let label = ui.label("Filter");
-    let mut text = app.filter_text().to_owned();
-    let edit = TextEdit::singleline(&mut text)
-        .hint_text(match view.mode() {
-            Mode::Projects => "name or label",
-            Mode::Labels => "label",
-        })
-        .desired_width(200.0);
-    if ui.add(edit).labelled_by(label.id).changed() {
-        app.set_filter_text(text);
+    let hint = match view.mode() {
+        Mode::Overview => None,
+        Mode::Projects => Some("name or label"),
+        Mode::Labels => Some("label"),
+    };
+    if let Some(hint) = hint {
+        let label = ui.label("Filter");
+        let mut text = app.filter_text().to_owned();
+        let edit = TextEdit::singleline(&mut text)
+            .hint_text(hint)
+            .desired_width(200.0);
+        if ui.add(edit).labelled_by(label.id).changed() {
+            app.set_filter_text(text);
+        }
     }
     if let Some(timer) = &view.timer {
         // The timer, wherever you are in the list: its project, total time and controls.
-        ui.separator();
+        if hint.is_some() {
+            ui.separator();
+        }
         let pause_or_resume = if timer.running {
             icons::Icon::PauseTimer
         } else {
@@ -208,10 +234,12 @@ fn footer(ui: &mut egui::Ui, app: &mut App, view: &ListView) {
         });
     }
     ui.horizontal(|ui| {
-        let footer = view
-            .labels
-            .as_ref()
-            .map_or(&view.footer, |labels_view| &labels_view.footer);
+        // The Overview's own total is over its grid.
+        let footer = match (&view.overview, &view.labels) {
+            (Some(_), _) => "",
+            (None, Some(labels_view)) => labels_view.footer.as_str(),
+            (None, None) => view.footer.as_str(),
+        };
         ui.label(RichText::new(footer).color(palette::TEXT_DIM));
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             ui.label(RichText::new(shortcuts::HINTS).color(palette::TEXT_DIM.gamma_multiply(0.8)));

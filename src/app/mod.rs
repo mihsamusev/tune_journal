@@ -13,14 +13,14 @@ mod shortcuts;
 mod timer;
 mod view;
 
-pub use labels::Mode;
 pub use live::LIVE_POLL;
 pub use settings::{Launch, Opener, SettingsField, SettingsForm, SettingsView, Setup};
 pub use timer::{TimerControls, TimerView};
 pub use view::{
-    BounceView, DetailView, LabelDetailView, LabelNameView, LabelPickerView, LabelRowView,
-    LabelsView, ListView, LiveNote, LiveView, NoteBody, NoteView, NoteViewProblem, PickerState,
-    PlayerView, RenameView, RowView, SaveStatus, SetView, TabView, TrackView,
+    BounceView, DayView, DetailView, LabelDetailView, LabelNameView, LabelPickerView, LabelRowView,
+    LabelsView, ListView, LiveNote, LiveView, MonthView, NoteBody, NoteView, NoteViewProblem,
+    OverviewView, PickerState, PlayerView, ProjectTimeView, RenameView, RowView, SaveStatus,
+    SetView, TabView, TrackView, WeekView,
 };
 
 use std::path::PathBuf;
@@ -48,6 +48,18 @@ use notes::OpenNote;
 use notices::Notice;
 use player::Track;
 use relocate::Renaming;
+
+/// What the window shows: the Overview, Projects mode or Labels mode.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Mode {
+    /// The activity grid: time worked per day (design 5.6). The app starts here.
+    #[default]
+    Overview,
+    /// The project list and the selected project.
+    Projects,
+    /// The labels and the selected label.
+    Labels,
+}
 
 /// The app's connections to the outside world, passed in so tests can fake them (S3).
 pub struct Adapters {
@@ -100,7 +112,7 @@ pub struct App {
     duration_reader: Box<dyn DurationReader>,
     journal: Journal,
     labels: Labels,
-    /// Which half of the app is shown.
+    /// What the window shows.
     mode: Mode,
     /// Labels mode's list, selection and dialogs.
     labels_screen: LabelsScreen,
@@ -207,7 +219,7 @@ impl App {
             duration_reader,
             journal,
             labels,
-            mode: Mode::Projects,
+            mode: Mode::Overview,
             labels_screen: LabelsScreen::default(),
             scroll_to_selection: false,
             projects: Vec::new(),
@@ -306,14 +318,16 @@ impl App {
     /// The filter text of the list shown: projects by name or label, or labels by name.
     pub fn filter_text(&self) -> &str {
         match self.mode {
+            Mode::Overview => "",
             Mode::Projects => &self.query.text,
             Mode::Labels => &self.labels_screen.query.text,
         }
     }
 
-    /// Changes the filter of the list shown.
+    /// Changes the filter of the list shown; the Overview has none.
     pub fn set_filter_text(&mut self, text: String) {
         match self.mode {
+            Mode::Overview => {}
             Mode::Projects => self.query.text = text,
             Mode::Labels => self.labels_screen.query.text = text,
         }

@@ -44,6 +44,7 @@ fn fixture() -> Fixture {
         ..crate::testing::adapters(scanner.clone(), FakeStore::default())
     };
     let mut app = App::start(layout(), adapters).unwrap();
+    app.show_mode(Mode::Projects);
     app.select(A.into());
     Fixture {
         app,

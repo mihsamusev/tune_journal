@@ -231,6 +231,7 @@ mod tests {
             ..adapters(mover.vault.clone(), store.clone())
         };
         let mut app = App::start(layout(), adapters).unwrap();
+        app.show_mode(crate::app::Mode::Projects);
         app.select(A.into());
         Fixture {
             app,

@@ -3,6 +3,7 @@ source: src/app/tests.rs
 expression: "app.view(&TimeZone::UTC)"
 ---
 ListView {
+    overview: None,
     labels: None,
     tabs: [
         TabView {

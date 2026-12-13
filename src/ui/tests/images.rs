@@ -22,6 +22,22 @@ fn rendering<State>() -> HarnessBuilder<State> {
         .with_render_cursor(false)
 }
 
+/// The app as it opens: the Overview, with a day's time per project on hover.
+#[test]
+fn overview_with_a_day_hovered() {
+    let mut harness = overview::overview_window(rendering());
+    let day = harness
+        .get_by_label("Tue 2 Dec 2025: 2 h 15 min")
+        .rect()
+        .center();
+    harness.hover_at(day);
+    // Tooltips appear after a short delay.
+    for _ in 0..60 {
+        harness.step();
+    }
+    snapshot(&mut harness, "overview_with_a_day_hovered");
+}
+
 #[test]
 fn list_without_selection() {
     let mut harness = harness(rendering(), app_over(sample_scanner()));

@@ -115,6 +115,14 @@ impl Journal {
             .map_or_else(Seconds::default, ProjectRecord::time_spent)
     }
 
+    /// Time from before intervals were kept, over every project. It has no dates.
+    pub fn imported_total(&self) -> Seconds {
+        self.projects
+            .values()
+            .map(|record| record.imported_seconds)
+            .sum()
+    }
+
     /// The record for a project, if known.
     pub fn record(&self, id: ProjectId) -> Option<&ProjectRecord> {
         self.projects.get(&id)

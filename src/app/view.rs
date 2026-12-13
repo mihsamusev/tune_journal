@@ -2,6 +2,7 @@
 
 mod labels;
 mod note;
+mod overview;
 
 use std::path::PathBuf;
 use std::time::Duration;
@@ -20,6 +21,7 @@ pub use labels::{
     TrackView,
 };
 pub use note::{NoteBody, NoteView, NoteViewProblem, SaveStatus};
+pub use overview::{DayView, MonthView, OverviewView, ProjectTimeView, WeekView};
 
 /// Shown where a project has no date, no bounce or no label.
 const MISSING: &str = "—";
@@ -27,6 +29,8 @@ const MISSING: &str = "—";
 /// Everything the main window shows.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ListView {
+    /// The activity grid; `Some` exactly on the Overview (see [`ListView::mode`]).
+    pub overview: Option<OverviewView>,
     /// Labels mode's list and selected label; `Some` exactly in Labels mode (see [`ListView::mode`]).
     pub labels: Option<LabelsView>,
     /// "All" then one tab per category.
@@ -52,9 +56,11 @@ pub struct ListView {
 }
 
 impl ListView {
-    /// Which half of the app is shown: Labels mode exactly when there is a labels view.
+    /// What is shown: the Overview or Labels mode exactly when there is its view.
     pub fn mode(&self) -> Mode {
-        if self.labels.is_some() {
+        if self.overview.is_some() {
+            Mode::Overview
+        } else if self.labels.is_some() {
             Mode::Labels
         } else {
             Mode::Projects
@@ -244,6 +250,7 @@ impl App {
             }
         }));
         ListView {
+            overview: (self.mode == Mode::Overview).then(|| self.overview_view(time_zone)),
             labels: (self.mode == Mode::Labels).then(|| self.labels_view()),
             tabs,
             rows: shown

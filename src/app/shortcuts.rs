@@ -51,9 +51,10 @@ impl App {
 
     /// ↓: the next row of the list as shown (sorted and filtered); the first row when none is
     /// selected or the selected one is filtered out. Stays on the last row. In Labels mode, the
-    /// next label.
+    /// next label; on the Overview, nothing.
     pub fn select_next(&mut self) {
         match self.mode {
+            super::Mode::Overview => {}
             super::Mode::Projects => self.select_step(Step::Next),
             super::Mode::Labels => self.select_label_step(Step::Next),
         }
@@ -62,6 +63,7 @@ impl App {
     /// ↑: the previous row; the last row when none is selected. Stays on the first row.
     pub fn select_previous(&mut self) {
         match self.mode {
+            super::Mode::Overview => {}
             super::Mode::Projects => self.select_step(Step::Previous),
             super::Mode::Labels => self.select_label_step(Step::Previous),
         }
@@ -128,6 +130,7 @@ mod tests {
             ..adapters(scanner, FakeStore::default())
         };
         let mut app = App::start(layout(), adapters).unwrap();
+        app.show_mode(crate::app::Mode::Projects);
         app.sort_by(SortColumn::Name);
         (app, player)
     }
@@ -161,6 +164,16 @@ mod tests {
         let (mut app, _) = app();
         app.select_previous();
         assert_eq!(selected(&app), Some(C.into()));
+    }
+
+    #[test]
+    fn arrows_on_the_overview_leave_the_selection_alone() {
+        let (mut app, _) = app();
+        app.select(B.into());
+        app.show_mode(crate::app::Mode::Overview);
+        app.select_next();
+        app.select_previous();
+        assert_eq!(selected(&app), Some(B.into()));
     }
 
     #[test]
